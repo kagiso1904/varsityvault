@@ -1,0 +1,718 @@
+{
+  "objects": [
+    {
+      "name": "ACTIONS",
+      "type": "U"
+    },
+    {
+      "name": "ADDRESS_TYPES",
+      "type": "U"
+    },
+    {
+      "name": "CITIES",
+      "type": "U"
+    },
+    {
+      "name": "DOCUMENT_TYPES",
+      "type": "U"
+    },
+    {
+      "name": "EXAM_TYPES",
+      "type": "U"
+    },
+    {
+      "name": "PROGRAMS",
+      "type": "U"
+    },
+    {
+      "name": "STUDY_MODES",
+      "type": "U"
+    },
+    {
+      "name": "VERIFICATION_STATUSES",
+      "type": "U"
+    },
+    {
+      "name": "PROVINCES",
+      "type": "U"
+    },
+    {
+      "name": "APPLICATION_STATUSES",
+      "type": "U"
+    },
+    {
+      "name": "ACHIEVEMENT_LEVELS",
+      "type": "U"
+    },
+    {
+      "name": "PERSONS",
+      "type": "U"
+    },
+    {
+      "name": "SCHOOLS",
+      "type": "U"
+    },
+    {
+      "name": "UNIVERSITIES",
+      "type": "U"
+    },
+    {
+      "name": "QUALIFICATIONS",
+      "type": "U"
+    },
+    {
+      "name": "SUBJECTS",
+      "type": "U"
+    },
+    {
+      "name": "TEACHERS",
+      "type": "U"
+    },
+    {
+      "name": "LEARNERS",
+      "type": "U"
+    },
+    {
+      "name": "ITADMINS",
+      "type": "U"
+    },
+    {
+      "name": "PERSON_ADDRESSES",
+      "type": "U"
+    },
+    {
+      "name": "UNIVERSITY_ADDRESSES",
+      "type": "U"
+    },
+    {
+      "name": "UNIVERSITY_REPS",
+      "type": "U"
+    },
+    {
+      "name": "PROSPECTUSES",
+      "type": "U"
+    },
+    {
+      "name": "UNI_QUALIFICATIONS",
+      "type": "U"
+    },
+    {
+      "name": "QUALIFICATION_REQUIREMENTS",
+      "type": "U"
+    },
+    {
+      "name": "APPLICATIONS",
+      "type": "U"
+    },
+    {
+      "name": "APPLICATION_PROCESSES",
+      "type": "U"
+    },
+    {
+      "name": "DOCUMENTS",
+      "type": "U"
+    },
+    {
+      "name": "LEARNER_RESULTS",
+      "type": "U"
+    },
+    {
+      "name": "LEARNER_SUBJECTS",
+      "type": "U"
+    },
+    {
+      "name": "fn_GetLearnerAps",
+      "type": "FN"
+    },
+    {
+      "name": "fn_GetEligibility",
+      "type": "FN"
+    },
+    {
+      "name": "VIEW_SCHOOL_DIRECTORY",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_UNIVERSITY_DIRECTORY",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_USER_CONTEXT",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_LEARNER_RESULTS_DETAIL",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_LEARNER_SUBMISSION_CHECK",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_APPLICATION_TIMELINE",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_LEARNER_APPLICATIONS",
+      "type": "V"
+    },
+    {
+      "name": "VIEW_UNIVERSITY_APPLICATIONS",
+      "type": "V"
+    },
+    {
+      "name": "usp_SubmitApplication",
+      "type": "P"
+    },
+    {
+      "name": "usp_ScreenApplication",
+      "type": "P"
+    },
+    {
+      "name": "usp_ReviewApplication",
+      "type": "P"
+    },
+    {
+      "name": "TRG_DOCUMENTS_LOCK_FINAL",
+      "type": "TR"
+    },
+    {
+      "name": "TRG_PERSONS_ROLE",
+      "type": "TR"
+    },
+    {
+      "name": "TRG_LEARNERS_ROLE",
+      "type": "TR"
+    },
+    {
+      "name": "TRG_TEACHERS_ROLE",
+      "type": "TR"
+    },
+    {
+      "name": "TRG_ITADMINS_ROLE",
+      "type": "TR"
+    },
+    {
+      "name": "TRG_UNIVERSITY_REPS_ROLE",
+      "type": "TR"
+    },
+    {
+      "name": "usp_CreatePersonWithRole",
+      "type": "P"
+    },
+    {
+      "name": "TRG_SCHOOLS_GEOGRAPHY",
+      "type": "TR"
+    },
+    {
+      "name": "TRG_CITIES_GEOGRAPHY",
+      "type": "TR"
+    }
+  ],
+  "columns": [
+    {
+      "table": "ACTIONS",
+      "name": "ACTION_ID"
+    },
+    {
+      "table": "ACTIONS",
+      "name": "ACTION_NAME"
+    },
+    {
+      "table": "ADDRESS_TYPES",
+      "name": "ADDRESS_TYPE_ID"
+    },
+    {
+      "table": "ADDRESS_TYPES",
+      "name": "ADDRESS_TYPE_NAME"
+    },
+    {
+      "table": "CITIES",
+      "name": "CITY_ID"
+    },
+    {
+      "table": "CITIES",
+      "name": "CITY_NAME"
+    },
+    {
+      "table": "CITIES",
+      "name": "PROVINCE_ID"
+    },
+    {
+      "table": "DOCUMENT_TYPES",
+      "name": "DOCUMENT_TYPE_ID"
+    },
+    {
+      "table": "DOCUMENT_TYPES",
+      "name": "DOCUMENT_TYPE_NAME"
+    },
+    {
+      "table": "DOCUMENT_TYPES",
+      "name": "IS_MANDATORY"
+    },
+    {
+      "table": "DOCUMENT_TYPES",
+      "name": "IS_LOCKED_UNTIL_FINAL"
+    },
+    {
+      "table": "EXAM_TYPES",
+      "name": "EXAM_TYPE_ID"
+    },
+    {
+      "table": "EXAM_TYPES",
+      "name": "EXAM_TYPE_NAME"
+    },
+    {
+      "table": "PROGRAMS",
+      "name": "PROGRAM_ID"
+    },
+    {
+      "table": "PROGRAMS",
+      "name": "PROGRAM_NAME"
+    },
+    {
+      "table": "STUDY_MODES",
+      "name": "STUDY_MODE_ID"
+    },
+    {
+      "table": "STUDY_MODES",
+      "name": "STUDY_MODE_NAME"
+    },
+    {
+      "table": "VERIFICATION_STATUSES",
+      "name": "VERIFICATION_STATUS_ID"
+    },
+    {
+      "table": "VERIFICATION_STATUSES",
+      "name": "VERIFICATION_STATUS_NAME"
+    },
+    {
+      "table": "PROVINCES",
+      "name": "PROVINCE_ID"
+    },
+    {
+      "table": "PROVINCES",
+      "name": "PROVINCE_NAME"
+    },
+    {
+      "table": "APPLICATION_STATUSES",
+      "name": "STATUS_ID"
+    },
+    {
+      "table": "APPLICATION_STATUSES",
+      "name": "STATUS_NAME"
+    },
+    {
+      "table": "APPLICATION_STATUSES",
+      "name": "USES_FINAL_RESULTS"
+    },
+    {
+      "table": "ACHIEVEMENT_LEVELS",
+      "name": "LEVEL_NO"
+    },
+    {
+      "table": "ACHIEVEMENT_LEVELS",
+      "name": "LEVEL_DESCRIPTION"
+    },
+    {
+      "table": "ACHIEVEMENT_LEVELS",
+      "name": "MIN_PERCENT"
+    },
+    {
+      "table": "ACHIEVEMENT_LEVELS",
+      "name": "APS_POINTS"
+    },
+    {
+      "table": "PERSONS",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "PERSONS",
+      "name": "FIRST_NAME"
+    },
+    {
+      "table": "PERSONS",
+      "name": "LAST_NAME"
+    },
+    {
+      "table": "PERSONS",
+      "name": "EMAIL"
+    },
+    {
+      "table": "PERSONS",
+      "name": "USERNAME"
+    },
+    {
+      "table": "PERSONS",
+      "name": "PHONE_NUMBER"
+    },
+    {
+      "table": "PERSONS",
+      "name": "SA_ID_NUMBER"
+    },
+    {
+      "table": "PERSONS",
+      "name": "PERSON_TYPE"
+    },
+    {
+      "table": "SCHOOLS",
+      "name": "SCHOOL_ID"
+    },
+    {
+      "table": "SCHOOLS",
+      "name": "SCHOOL_NAME"
+    },
+    {
+      "table": "SCHOOLS",
+      "name": "EMIS_NUMBER"
+    },
+    {
+      "table": "SCHOOLS",
+      "name": "CITY_ID"
+    },
+    {
+      "table": "SCHOOLS",
+      "name": "PROVINCE_ID"
+    },
+    {
+      "table": "UNIVERSITIES",
+      "name": "UNIVERSITY_ID"
+    },
+    {
+      "table": "UNIVERSITIES",
+      "name": "UNIVERSITY_NAME"
+    },
+    {
+      "table": "UNIVERSITIES",
+      "name": "WEBSITE"
+    },
+    {
+      "table": "UNIVERSITIES",
+      "name": "PROVINCE_ID"
+    },
+    {
+      "table": "QUALIFICATIONS",
+      "name": "QUAL_ID"
+    },
+    {
+      "table": "QUALIFICATIONS",
+      "name": "QUAL_NAME"
+    },
+    {
+      "table": "QUALIFICATIONS",
+      "name": "PROGRAM_ID"
+    },
+    {
+      "table": "SUBJECTS",
+      "name": "SUBJECT_ID"
+    },
+    {
+      "table": "SUBJECTS",
+      "name": "SUBJECT_NAME"
+    },
+    {
+      "table": "SUBJECTS",
+      "name": "SUBJECT_CODE"
+    },
+    {
+      "table": "SUBJECTS",
+      "name": "SCHOOL_ID"
+    },
+    {
+      "table": "SUBJECTS",
+      "name": "SUBJECT_CATEGORY"
+    },
+    {
+      "table": "TEACHERS",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "TEACHERS",
+      "name": "SCHOOL_ID"
+    },
+    {
+      "table": "TEACHERS",
+      "name": "DEPARTMENT"
+    },
+    {
+      "table": "TEACHERS",
+      "name": "DESIGNATION"
+    },
+    {
+      "table": "LEARNERS",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "LEARNERS",
+      "name": "SCHOOL_ID"
+    },
+    {
+      "table": "ITADMINS",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "ITADMINS",
+      "name": "SCHOOL_ID"
+    },
+    {
+      "table": "PERSON_ADDRESSES",
+      "name": "ADDRESS_ID"
+    },
+    {
+      "table": "PERSON_ADDRESSES",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "PERSON_ADDRESSES",
+      "name": "ADDRESS_TYPE_ID"
+    },
+    {
+      "table": "PERSON_ADDRESSES",
+      "name": "STREET_NAME"
+    },
+    {
+      "table": "PERSON_ADDRESSES",
+      "name": "CITY_ID"
+    },
+    {
+      "table": "UNIVERSITY_ADDRESSES",
+      "name": "ADDRESS_ID"
+    },
+    {
+      "table": "UNIVERSITY_ADDRESSES",
+      "name": "UNIVERSITY_ID"
+    },
+    {
+      "table": "UNIVERSITY_ADDRESSES",
+      "name": "STREET_NAME"
+    },
+    {
+      "table": "UNIVERSITY_ADDRESSES",
+      "name": "CITY_ID"
+    },
+    {
+      "table": "UNIVERSITY_ADDRESSES",
+      "name": "ADDRESS_TYPE_ID"
+    },
+    {
+      "table": "UNIVERSITY_REPS",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "UNIVERSITY_REPS",
+      "name": "UNIVERSITY_ID"
+    },
+    {
+      "table": "PROSPECTUSES",
+      "name": "PROSPECTUS_ID"
+    },
+    {
+      "table": "PROSPECTUSES",
+      "name": "UNIVERSITY_ID"
+    },
+    {
+      "table": "PROSPECTUSES",
+      "name": "PROSPECTUS_FILE"
+    },
+    {
+      "table": "PROSPECTUSES",
+      "name": "PROSPECTUS_FILENAME"
+    },
+    {
+      "table": "PROSPECTUSES",
+      "name": "PROSPECTUS_MIMETYPE"
+    },
+    {
+      "table": "PROSPECTUSES",
+      "name": "PROSPECTUS_DATE"
+    },
+    {
+      "table": "UNI_QUALIFICATIONS",
+      "name": "UNI_QUAL_ID"
+    },
+    {
+      "table": "UNI_QUALIFICATIONS",
+      "name": "UNIVERSITY_ID"
+    },
+    {
+      "table": "UNI_QUALIFICATIONS",
+      "name": "QUAL_ID"
+    },
+    {
+      "table": "UNI_QUALIFICATIONS",
+      "name": "APPLICATION_CLOSING_DATE"
+    },
+    {
+      "table": "QUALIFICATION_REQUIREMENTS",
+      "name": "REQUIREMENT_ID"
+    },
+    {
+      "table": "QUALIFICATION_REQUIREMENTS",
+      "name": "UNI_QUAL_ID"
+    },
+    {
+      "table": "QUALIFICATION_REQUIREMENTS",
+      "name": "MIN_APS_SCORE"
+    },
+    {
+      "table": "QUALIFICATION_REQUIREMENTS",
+      "name": "MIN_MATH_SCORE"
+    },
+    {
+      "table": "QUALIFICATION_REQUIREMENTS",
+      "name": "MIN_ENG_SCORE"
+    },
+    {
+      "table": "QUALIFICATION_REQUIREMENTS",
+      "name": "NOTES"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "APPLICATION_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "APPLICATION_DATE"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "ACADEMIC_YEAR"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "STUDY_MODE_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "UNI_QUAL_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "LEARNER_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "TEACHER_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "STATUS_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "REVIEWED_BY_REP_ID"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "REVIEW_DATE"
+    },
+    {
+      "table": "APPLICATIONS",
+      "name": "REVIEW_NOTES"
+    },
+    {
+      "table": "APPLICATION_PROCESSES",
+      "name": "APP_PROC_ID"
+    },
+    {
+      "table": "APPLICATION_PROCESSES",
+      "name": "APPLICATION_ID"
+    },
+    {
+      "table": "APPLICATION_PROCESSES",
+      "name": "ACTION_ID"
+    },
+    {
+      "table": "APPLICATION_PROCESSES",
+      "name": "ACTION_DATE"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "DOCUMENT_ID"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "DOCUMENT_NAME"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "DOCUMENT_TYPE_ID"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "UPLOAD_DATE"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "PERSON_ID"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "FILE_NAME"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "MIME_TYPE"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "DOCUMENT_BLOB"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "VERIFICATION_STATUS_ID"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "VERIFIED_BY_TEACHER_ID"
+    },
+    {
+      "table": "DOCUMENTS",
+      "name": "VERIFIED_DATE"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "LEARNER_ID"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "SUBJECT_ID"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "EXAM_TYPE_ID"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "PERCENTAGE"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "VERIFICATION_STATUS_ID"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "VERIFIED_BY_TEACHER_ID"
+    },
+    {
+      "table": "LEARNER_RESULTS",
+      "name": "VERIFIED_DATE"
+    },
+    {
+      "table": "LEARNER_SUBJECTS",
+      "name": "LEARNER_SUBJECT_ID"
+    },
+    {
+      "table": "LEARNER_SUBJECTS",
+      "name": "LEARNER_ID"
+    },
+    {
+      "table": "LEARNER_SUBJECTS",
+      "name": "SUBJECT_ID"
+    },
+    {
+      "table": "LEARNER_SUBJECTS",
+      "name": "ENROLLMENT_DATE"
+    }
+  ]
+}

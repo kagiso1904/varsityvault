@@ -1,2 +1,19 @@
-# varsityvault
-A project build for career educators who guides matriculants in their university apllication processes
+# Varsity Vault
+
+Varsity Vault helps learners and career educators explore university admissions and manage applications. The app uses Node.js 24, Express and PostgreSQL.
+
+## Run locally
+
+1. Install dependencies with `npm ci`.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` for a PostgreSQL database you control.
+3. Run `npm run db:check`, then `npm start`. On first startup the app creates its schema, loads the university directory and links 260 admissions profiles from the supplied catalogue. It creates zero schools or user accounts in PostgreSQL.
+
+Use `APP_MODE=local` for the existing loopback-only SQLite development mode. To create an administrator in a configured database, set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and, for PostgreSQL, an existing `ADMIN_SCHOOL_ID`, then run `npm run setup`. Email delivery is required for verification. Use `EMAIL_MODE=console` only on a local development machine. For production, configure an HTTPS `PUBLIC_APP_URL` and a working email transport before onboarding accounts.
+
+## Run integration tests
+
+Set `TEST_DATABASE_URL` to a dedicated, empty PostgreSQL database whose name ends in `_test`, then run `npm test`. The suite initializes the schema and writes synthetic records to that database.
+
+## Render
+
+`render.yaml` defines a Free Node web service and Free PostgreSQL database in Frankfurt, with the database reachable only over Render's private network. Public registration and file uploads default to disabled and are explicitly disabled in the Blueprint. Render's Free PostgreSQL database expires 30 days after creation. See [Render Free instances](https://render.com/docs/free#free-render-postgres).

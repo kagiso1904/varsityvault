@@ -1,0 +1,166 @@
+{
+  "ENGHL": {
+    "name": "English Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "ENGFAL": {
+    "name": "English First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "AFRHL": {
+    "name": "Afrikaans Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "AFRFAL": {
+    "name": "Afrikaans First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "XHOHL": {
+    "name": "isiXhosa Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "XHOFAL": {
+    "name": "isiXhosa First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "ZULHL": {
+    "name": "isiZulu Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "ZULFAL": {
+    "name": "isiZulu First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "NDEHL": {
+    "name": "isiNdebele Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "NDEFAL": {
+    "name": "isiNdebele First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "NSOHL": {
+    "name": "Sepedi Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "NSOFAL": {
+    "name": "Sepedi First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "SOTHL": {
+    "name": "Sesotho Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "SOTFAL": {
+    "name": "Sesotho First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "TSNHL": {
+    "name": "Setswana Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "TSNFAL": {
+    "name": "Setswana First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "SWAHL": {
+    "name": "siSwati Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "SWAFAL": {
+    "name": "siSwati First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "VENHL": {
+    "name": "Tshivenda Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "VENFAL": {
+    "name": "Tshivenda First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "TSOHL": {
+    "name": "Xitsonga Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "TSOFAL": {
+    "name": "Xitsonga First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "SASLHL": {
+    "name": "South African Sign Language Home Language",
+    "category": "HOME_LANGUAGE"
+  },
+  "SASLFAL": {
+    "name": "South African Sign Language First Additional Language",
+    "category": "FIRST_ADDITIONAL_LANGUAGE"
+  },
+  "MATH": {
+    "name": "Mathematics",
+    "category": "MATHEMATICS"
+  },
+  "TMATH": {
+    "name": "Technical Mathematics",
+    "category": "MATHEMATICS"
+  },
+  "MLIT": {
+    "name": "Mathematical Literacy",
+    "category": "MATHEMATICAL_LITERACY"
+  },
+  "LO": {
+    "name": "Life Orientation",
+    "category": "LIFE_ORIENTATION"
+  },
+  "PHSC": {
+    "name": "Physical Sciences",
+    "category": "ELECTIVE"
+  },
+  "LFSC": {
+    "name": "Life Sciences",
+    "category": "ELECTIVE"
+  },
+  "ACCN": {
+    "name": "Accounting",
+    "category": "ELECTIVE"
+  },
+  "BUSS": {
+    "name": "Business Studies",
+    "category": "ELECTIVE"
+  },
+  "ECON": {
+    "name": "Economics",
+    "category": "ELECTIVE"
+  },
+  "GEOG": {
+    "name": "Geography",
+    "category": "ELECTIVE"
+  },
+  "HIST": {
+    "name": "History",
+    "category": "ELECTIVE"
+  },
+  "INFT": {
+    "name": "Information Technology",
+    "category": "ELECTIVE"
+  },
+  "CONS": {
+    "name": "Consumer Studies",
+    "category": "ELECTIVE"
+  },
+  "HOSP": {
+    "name": "Hospitality Studies",
+    "category": "ELECTIVE"
+  },
+  "AGRI": {
+    "name": "Agricultural Sciences",
+    "category": "ELECTIVE"
+  },
+  "TSCI": {
+    "name": "Technical Sciences",
+    "category": "ELECTIVE"
+  },
+  "TOUR": {
+    "name": "Tourism",
+    "category": "ELECTIVE"
+  }
+}

@@ -1,0 +1,115 @@
+.account-security-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: #f5f2ed;
+  color: #282622;
+  font-family: Inter, system-ui, sans-serif;
+}
+.account-security-card {
+  width: min(100%, 540px);
+  padding: 38px;
+  background: #fffefa;
+  border: 1px solid #e5e0d8;
+  border-radius: 14px;
+  box-shadow: 0 18px 56px #28262212;
+}
+.account-security-brand {
+  display: inline-block;
+  margin-bottom: 28px;
+  color: #551516;
+  font-size: 20px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.account-security-card h1 {
+  margin: 5px 0 10px;
+  font-size: clamp(28px, 5vw, 38px);
+  line-height: 1.12;
+}
+.account-security-card h2 {
+  margin: 24px 0 8px;
+  font-size: 21px;
+}
+.account-security-intro,
+.account-security-card p {
+  line-height: 1.6;
+  color: #625d56;
+}
+.account-security-form {
+  display: grid;
+  gap: 16px;
+  margin: 22px 0;
+}
+.account-security-form label {
+  display: grid;
+  gap: 7px;
+  font-weight: 650;
+  color: #36332f;
+}
+.account-security-form input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #cbc5bc;
+  border-radius: 6px;
+  background: #fff;
+  color: #282622;
+  font: inherit;
+}
+.account-security-form input:focus {
+  outline: 3px solid #55151635;
+  border-color: #551516;
+}
+.account-security-card button {
+  min-height: 46px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: #551516;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.account-security-card button.secondary {
+  background: #eee9e3;
+  color: #3f3933;
+}
+.account-security-feedback {
+  min-height: 1.5em;
+  margin: 14px 0;
+  color: #551516 !important;
+  font-weight: 650;
+}
+.account-security-card .inline-link {
+  display: inline-flex;
+  margin-top: 12px;
+  color: #551516;
+  font-weight: 700;
+}
+.account-security-card code,
+.account-security-card pre {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 13px;
+  border-radius: 6px;
+  background: #f1ede7;
+  color: #282622;
+  font:
+    600 14px/1.6 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+}
+.account-security-card details {
+  margin: 14px 0;
+}
+@media (max-width: 560px) {
+  .account-security-page {
+    padding: 14px;
+  }
+  .account-security-card {
+    padding: 25px 20px;
+  }
+}

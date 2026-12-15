@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-ZA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Account recovery | Varsity Vault</title>
+    <link
+      rel="preload"
+      href="/assets/fonts/inter-latin-variable.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/assets/css/app.css" />
+    <link rel="stylesheet" href="/assets/css/wsu-theme.css?v=2.0.0" />
+    <link rel="stylesheet" href="/assets/css/account-security.css?v=2.0.0" />
+    <script type="module" src="/assets/js/account-recovery.js"></script>
+  </head>
+  <body class="account-security-page">
+    <main class="account-security-card">
+      <a class="account-security-brand" href="/">Varsity Vault</a>
+      <p class="eyebrow">ACCOUNT ACCESS</p>
+      <h1>Recover your account</h1>
+      <p class="account-security-intro">
+        Use the email address on your account. We’ll send instructions if an account matches.
+      </p>
+      <form id="reset-request" class="account-security-form">
+        <label>
+          Email address
+          <input type="email" name="email" required maxlength="255" autocomplete="email" />
+        </label>
+        <button type="submit">Send password reset link</button>
+      </form>
+      <form id="verification-request" class="account-security-form">
+        <label>
+          Need to verify your email?
+          <input type="email" name="email" required maxlength="255" autocomplete="email" />
+        </label>
+        <button class="secondary" type="submit">Resend verification link</button>
+      </form>
+      <p id="feedback" role="status" class="account-security-feedback"></p>
+      <a href="/login.html" class="inline-link">Return to sign in</a>
+      <small>2028 university entry</small>
+    </main>
+  </body>
+</html>

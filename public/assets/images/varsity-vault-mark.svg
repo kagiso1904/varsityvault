@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+ <title id="title">Varsity Vault mark</title>
+ <rect width="64" height="64" rx="14" fill="#551516"/>
+ <path d="M11 19.5c8-2.4 15-.7 21 4.4v23c-6-5.1-13-6.8-21-4.4z" fill="#fffefa"/>
+ <path d="M53 19.5c-8-2.4-15-.7-21 4.4v23c6-5.1 13-6.8 21-4.4z" fill="#f0d7b0"/>
+ <path d="M32 24v24M17 27.5c4.4-.6 8.1.4 11.4 2.8M47 27.5c-4.4-.6-8.1.4-11.4 2.8" fill="none" stroke="#551516" stroke-width="2.2" stroke-linecap="round"/>
+ <path d="m22 14 3.2-5h13.6l3.2 5-10 4z" fill="#d2a24e"/>
+</svg>

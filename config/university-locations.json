@@ -1,0 +1,365 @@
+[
+  {
+    "name": "Cape Peninsula University of Technology",
+    "host": "cput.ac.za",
+    "aliases": [],
+    "source": "https://www.cput.ac.za/",
+    "locations": [
+      {
+        "city": "Cape Town",
+        "province": "Western Cape"
+      }
+    ]
+  },
+  {
+    "name": "Central University of Technology",
+    "host": "cut.ac.za",
+    "aliases": [],
+    "source": "https://www.cut.ac.za/",
+    "locations": [
+      {
+        "city": "Bloemfontein",
+        "province": "Free State"
+      },
+      {
+        "city": "Welkom",
+        "province": "Free State"
+      }
+    ]
+  },
+  {
+    "name": "Durban University of Technology",
+    "host": "dut.ac.za",
+    "aliases": [],
+    "source": "https://www.dut.ac.za/",
+    "locations": [
+      {
+        "city": "Durban",
+        "province": "KwaZulu-Natal"
+      },
+      {
+        "city": "Pietermaritzburg",
+        "province": "KwaZulu-Natal"
+      }
+    ]
+  },
+  {
+    "name": "Mangosuthu University of Technology",
+    "host": "mut.ac.za",
+    "aliases": [],
+    "source": "https://www.mut.ac.za/",
+    "locations": [
+      {
+        "city": "Durban",
+        "province": "KwaZulu-Natal"
+      }
+    ]
+  },
+  {
+    "name": "Nelson Mandela University",
+    "host": "mandela.ac.za",
+    "aliases": ["Nelson Mandela Metropolitan University"],
+    "source": "https://www.mandela.ac.za/",
+    "locations": [
+      {
+        "city": "Gqeberha",
+        "province": "Eastern Cape"
+      },
+      {
+        "city": "George",
+        "province": "Western Cape"
+      }
+    ]
+  },
+  {
+    "name": "North-West University",
+    "host": "nwu.ac.za",
+    "aliases": ["North West University"],
+    "source": "https://studies.nwu.ac.za/studies/our-campuses",
+    "locations": [
+      {
+        "city": "Potchefstroom",
+        "province": "North West"
+      },
+      {
+        "city": "Mahikeng",
+        "province": "North West"
+      },
+      {
+        "city": "Vanderbijlpark",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "Rhodes University",
+    "host": "ru.ac.za",
+    "aliases": [],
+    "source": "https://www.ru.ac.za/",
+    "locations": [
+      {
+        "city": "Makhanda",
+        "province": "Eastern Cape"
+      }
+    ]
+  },
+  {
+    "name": "Sefako Makgatho Health Sciences University",
+    "host": "smu.ac.za",
+    "aliases": [],
+    "source": "https://www.smu.ac.za/",
+    "locations": [
+      {
+        "city": "Ga-Rankuwa",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "Sol Plaatje University",
+    "host": "spu.ac.za",
+    "aliases": ["Sol Plaatjie University"],
+    "source": "https://www.spu.ac.za/",
+    "locations": [
+      {
+        "city": "Kimberley",
+        "province": "Northern Cape"
+      }
+    ]
+  },
+  {
+    "name": "Stellenbosch University",
+    "host": "sun.ac.za",
+    "aliases": [],
+    "source": "https://www.sun.ac.za/",
+    "locations": [
+      {
+        "city": "Stellenbosch",
+        "province": "Western Cape"
+      }
+    ]
+  },
+  {
+    "name": "Tshwane University of Technology",
+    "host": "tut.ac.za",
+    "aliases": [],
+    "source": "https://www.tut.ac.za/",
+    "locations": [
+      {
+        "city": "Pretoria",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "University of Cape Town",
+    "host": "uct.ac.za",
+    "aliases": [],
+    "source": "https://www.uct.ac.za/",
+    "locations": [
+      {
+        "city": "Cape Town",
+        "province": "Western Cape"
+      }
+    ]
+  },
+  {
+    "name": "University of Fort Hare",
+    "host": "ufh.ac.za",
+    "aliases": [],
+    "source": "https://www.ufh.ac.za/",
+    "locations": [
+      {
+        "city": "Alice",
+        "province": "Eastern Cape"
+      },
+      {
+        "city": "East London",
+        "province": "Eastern Cape"
+      },
+      {
+        "city": "Bhisho",
+        "province": "Eastern Cape"
+      }
+    ]
+  },
+  {
+    "name": "University of Johannesburg",
+    "host": "uj.ac.za",
+    "aliases": [],
+    "source": "https://www.uj.ac.za/",
+    "locations": [
+      {
+        "city": "Johannesburg",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "University of KwaZulu-Natal",
+    "host": "ukzn.ac.za",
+    "aliases": ["University of KwaZulu Natal"],
+    "source": "https://www.ukzn.ac.za/",
+    "locations": [
+      {
+        "city": "Durban",
+        "province": "KwaZulu-Natal"
+      },
+      {
+        "city": "Pietermaritzburg",
+        "province": "KwaZulu-Natal"
+      }
+    ]
+  },
+  {
+    "name": "University of Limpopo",
+    "host": "ul.ac.za",
+    "aliases": [],
+    "source": "https://www.ul.ac.za/",
+    "locations": [
+      {
+        "city": "Mankweng",
+        "province": "Limpopo"
+      }
+    ]
+  },
+  {
+    "name": "University of Mpumalanga",
+    "host": "ump.ac.za",
+    "aliases": [],
+    "source": "https://www.ump.ac.za/About-us/Campuses",
+    "locations": [
+      {
+        "city": "Mbombela",
+        "province": "Mpumalanga"
+      },
+      {
+        "city": "Siyabuswa",
+        "province": "Mpumalanga"
+      }
+    ]
+  },
+  {
+    "name": "University of Pretoria",
+    "host": "up.ac.za",
+    "aliases": [],
+    "source": "https://www.up.ac.za/",
+    "locations": [
+      {
+        "city": "Pretoria",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "University of South Africa",
+    "host": "unisa.ac.za",
+    "aliases": [],
+    "source": "https://www.unisa.ac.za/",
+    "locations": [
+      {
+        "city": "Pretoria",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "University of Venda",
+    "host": "univen.ac.za",
+    "aliases": [],
+    "source": "https://www.univen.ac.za/",
+    "locations": [
+      {
+        "city": "Thohoyandou",
+        "province": "Limpopo"
+      }
+    ]
+  },
+  {
+    "name": "University of Zululand",
+    "host": "unizulu.ac.za",
+    "aliases": [],
+    "source": "https://www.unizulu.ac.za/",
+    "locations": [
+      {
+        "city": "KwaDlangezwa",
+        "province": "KwaZulu-Natal"
+      }
+    ]
+  },
+  {
+    "name": "University of the Free State",
+    "host": "ufs.ac.za",
+    "aliases": [],
+    "source": "https://www.ufs.ac.za/",
+    "locations": [
+      {
+        "city": "Bloemfontein",
+        "province": "Free State"
+      }
+    ]
+  },
+  {
+    "name": "University of the Western Cape",
+    "host": "uwc.ac.za",
+    "aliases": [],
+    "source": "https://www.uwc.ac.za/",
+    "locations": [
+      {
+        "city": "Cape Town",
+        "province": "Western Cape"
+      }
+    ]
+  },
+  {
+    "name": "University of the Witwatersrand",
+    "host": "wits.ac.za",
+    "aliases": ["University of Witwatersrand"],
+    "source": "https://www.wits.ac.za/",
+    "locations": [
+      {
+        "city": "Johannesburg",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "Vaal University of Technology",
+    "host": "vut.ac.za",
+    "aliases": [],
+    "source": "https://www.vut.ac.za/",
+    "locations": [
+      {
+        "city": "Vanderbijlpark",
+        "province": "Gauteng"
+      }
+    ]
+  },
+  {
+    "name": "Walter Sisulu University",
+    "host": "wsu.ac.za",
+    "aliases": [
+      "iYunivesithi Walter Sisulu",
+      "iYunivesithi Walter Sisulu University"
+    ],
+    "source": "https://wsu.ac.za/en/contact-us",
+    "locations": [
+      {
+        "city": "Mthatha",
+        "province": "Eastern Cape"
+      },
+      {
+        "city": "Butterworth",
+        "province": "Eastern Cape"
+      },
+      {
+        "city": "East London",
+        "province": "Eastern Cape"
+      },
+      {
+        "city": "Komani",
+        "province": "Eastern Cape"
+      }
+    ]
+  }
+]

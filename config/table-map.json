@@ -1,0 +1,744 @@
+{
+  "ACTIONS": {
+    "columns": {
+      "ACTION_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ACTION_NAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      }
+    },
+    "identity": "ACTION_ID",
+    "primary": [
+      "ACTION_ID"
+    ]
+  },
+  "ADDRESS_TYPES": {
+    "columns": {
+      "ADDRESS_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ADDRESS_TYPE_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      }
+    },
+    "identity": "ADDRESS_TYPE_ID",
+    "primary": [
+      "ADDRESS_TYPE_ID"
+    ]
+  },
+  "CITIES": {
+    "columns": {
+      "CITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "CITY_NAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "PROVINCE_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "identity": "CITY_ID",
+    "primary": [
+      "CITY_ID"
+    ]
+  },
+  "DOCUMENT_TYPES": {
+    "columns": {
+      "DOCUMENT_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "DOCUMENT_TYPE_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      },
+      "IS_MANDATORY": {
+        "type": "BIT",
+        "size": null
+      },
+      "IS_LOCKED_UNTIL_FINAL": {
+        "type": "BIT",
+        "size": null
+      }
+    },
+    "identity": "DOCUMENT_TYPE_ID",
+    "primary": [
+      "DOCUMENT_TYPE_ID"
+    ]
+  },
+  "EXAM_TYPES": {
+    "columns": {
+      "EXAM_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "EXAM_TYPE_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      }
+    },
+    "identity": "EXAM_TYPE_ID",
+    "primary": [
+      "EXAM_TYPE_ID"
+    ]
+  },
+  "PROGRAMS": {
+    "columns": {
+      "PROGRAM_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "PROGRAM_NAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      }
+    },
+    "identity": "PROGRAM_ID",
+    "primary": [
+      "PROGRAM_ID"
+    ]
+  },
+  "STUDY_MODES": {
+    "columns": {
+      "STUDY_MODE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "STUDY_MODE_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      }
+    },
+    "identity": "STUDY_MODE_ID",
+    "primary": [
+      "STUDY_MODE_ID"
+    ]
+  },
+  "VERIFICATION_STATUSES": {
+    "columns": {
+      "VERIFICATION_STATUS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "VERIFICATION_STATUS_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      }
+    },
+    "identity": "VERIFICATION_STATUS_ID",
+    "primary": [
+      "VERIFICATION_STATUS_ID"
+    ]
+  },
+  "PROVINCES": {
+    "columns": {
+      "PROVINCE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "PROVINCE_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      }
+    },
+    "identity": "PROVINCE_ID",
+    "primary": [
+      "PROVINCE_ID"
+    ]
+  },
+  "APPLICATION_STATUSES": {
+    "columns": {
+      "STATUS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "STATUS_NAME": {
+        "type": "VARCHAR",
+        "size": "50"
+      },
+      "USES_FINAL_RESULTS": {
+        "type": "BIT",
+        "size": null
+      }
+    },
+    "identity": "STATUS_ID",
+    "primary": [
+      "STATUS_ID"
+    ]
+  },
+  "ACHIEVEMENT_LEVELS": {
+    "columns": {
+      "LEVEL_NO": {
+        "type": "TINYINT",
+        "size": null
+      },
+      "LEVEL_DESCRIPTION": {
+        "type": "VARCHAR",
+        "size": "50"
+      },
+      "MIN_PERCENT": {
+        "type": "DECIMAL",
+        "size": "5,2"
+      },
+      "APS_POINTS": {
+        "type": "TINYINT",
+        "size": null
+      }
+    },
+    "identity": null,
+    "primary": [
+      "LEVEL_NO"
+    ]
+  },
+  "PERSONS": {
+    "columns": {
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "FIRST_NAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "LAST_NAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "EMAIL": {
+        "type": "VARCHAR",
+        "size": "255"
+      },
+      "USERNAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "PHONE_NUMBER": {
+        "type": "VARCHAR",
+        "size": "10"
+      },
+      "SA_ID_NUMBER": {
+        "type": "VARCHAR",
+        "size": "13"
+      },
+      "PERSON_TYPE": {
+        "type": "VARCHAR",
+        "size": "1"
+      }
+    },
+    "identity": "PERSON_ID",
+    "primary": [
+      "PERSON_ID"
+    ]
+  },
+  "SCHOOLS": {
+    "columns": {
+      "SCHOOL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SCHOOL_NAME": {
+        "type": "VARCHAR",
+        "size": "150"
+      },
+      "EMIS_NUMBER": {
+        "type": "VARCHAR",
+        "size": "30"
+      },
+      "CITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "PROVINCE_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "identity": "SCHOOL_ID",
+    "primary": [
+      "SCHOOL_ID"
+    ]
+  },
+  "UNIVERSITIES": {
+    "columns": {
+      "UNIVERSITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNIVERSITY_NAME": {
+        "type": "VARCHAR",
+        "size": "150"
+      },
+      "WEBSITE": {
+        "type": "VARCHAR",
+        "size": "255"
+      },
+      "PROVINCE_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "identity": "UNIVERSITY_ID",
+    "primary": [
+      "UNIVERSITY_ID"
+    ]
+  },
+  "QUALIFICATIONS": {
+    "columns": {
+      "QUAL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "QUAL_NAME": {
+        "type": "VARCHAR",
+        "size": "150"
+      },
+      "PROGRAM_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "identity": "QUAL_ID",
+    "primary": [
+      "QUAL_ID"
+    ]
+  },
+  "SUBJECTS": {
+    "columns": {
+      "SUBJECT_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SUBJECT_NAME": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "SUBJECT_CODE": {
+        "type": "VARCHAR",
+        "size": "20"
+      },
+      "SCHOOL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SUBJECT_CATEGORY": {
+        "type": "VARCHAR",
+        "size": "30"
+      }
+    },
+    "identity": "SUBJECT_ID",
+    "primary": [
+      "SUBJECT_ID"
+    ]
+  },
+  "TEACHERS": {
+    "columns": {
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SCHOOL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "DEPARTMENT": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "DESIGNATION": {
+        "type": "VARCHAR",
+        "size": "50"
+      }
+    },
+    "primary": [
+      "PERSON_ID"
+    ]
+  },
+  "LEARNERS": {
+    "columns": {
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SCHOOL_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "primary": [
+      "PERSON_ID"
+    ]
+  },
+  "ITADMINS": {
+    "columns": {
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SCHOOL_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "primary": [
+      "PERSON_ID"
+    ]
+  },
+  "PERSON_ADDRESSES": {
+    "columns": {
+      "ADDRESS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ADDRESS_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "STREET_NAME": {
+        "type": "VARCHAR",
+        "size": "150"
+      },
+      "CITY_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "identity": "ADDRESS_ID",
+    "primary": [
+      "ADDRESS_ID"
+    ]
+  },
+  "UNIVERSITY_ADDRESSES": {
+    "columns": {
+      "ADDRESS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNIVERSITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "STREET_NAME": {
+        "type": "VARCHAR",
+        "size": "150"
+      },
+      "CITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ADDRESS_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "identity": "ADDRESS_ID",
+    "primary": [
+      "ADDRESS_ID"
+    ]
+  },
+  "UNIVERSITY_REPS": {
+    "columns": {
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNIVERSITY_ID": {
+        "type": "INT",
+        "size": null
+      }
+    },
+    "primary": [
+      "PERSON_ID"
+    ]
+  },
+  "PROSPECTUSES": {
+    "columns": {
+      "PROSPECTUS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNIVERSITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "PROSPECTUS_FILE": {
+        "type": "VARBINARY",
+        "size": "MAX"
+      },
+      "PROSPECTUS_FILENAME": {
+        "type": "VARCHAR",
+        "size": "255"
+      },
+      "PROSPECTUS_MIMETYPE": {
+        "type": "VARCHAR",
+        "size": "100"
+      },
+      "PROSPECTUS_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      }
+    },
+    "identity": "PROSPECTUS_ID",
+    "primary": [
+      "PROSPECTUS_ID"
+    ]
+  },
+  "UNI_QUALIFICATIONS": {
+    "columns": {
+      "UNI_QUAL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNIVERSITY_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "QUAL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "APPLICATION_CLOSING_DATE": {
+        "type": "DATE",
+        "size": null
+      }
+    },
+    "identity": "UNI_QUAL_ID",
+    "primary": [
+      "UNI_QUAL_ID"
+    ]
+  },
+  "QUALIFICATION_REQUIREMENTS": {
+    "columns": {
+      "REQUIREMENT_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNI_QUAL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "MIN_APS_SCORE": {
+        "type": "SMALLINT",
+        "size": null
+      },
+      "MIN_MATH_SCORE": {
+        "type": "DECIMAL",
+        "size": "5,2"
+      },
+      "MIN_ENG_SCORE": {
+        "type": "DECIMAL",
+        "size": "5,2"
+      },
+      "NOTES": {
+        "type": "VARCHAR",
+        "size": "400"
+      }
+    },
+    "identity": "REQUIREMENT_ID",
+    "primary": [
+      "REQUIREMENT_ID"
+    ]
+  },
+  "APPLICATIONS": {
+    "columns": {
+      "APPLICATION_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "APPLICATION_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      },
+      "ACADEMIC_YEAR": {
+        "type": "SMALLINT",
+        "size": null
+      },
+      "STUDY_MODE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UNI_QUAL_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "LEARNER_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "TEACHER_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "STATUS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "REVIEWED_BY_REP_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "REVIEW_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      },
+      "REVIEW_NOTES": {
+        "type": "VARCHAR",
+        "size": "400"
+      }
+    },
+    "identity": "APPLICATION_ID",
+    "primary": [
+      "APPLICATION_ID"
+    ]
+  },
+  "APPLICATION_PROCESSES": {
+    "columns": {
+      "APP_PROC_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "APPLICATION_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ACTION_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ACTION_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      }
+    },
+    "identity": "APP_PROC_ID",
+    "primary": [
+      "APP_PROC_ID"
+    ]
+  },
+  "DOCUMENTS": {
+    "columns": {
+      "DOCUMENT_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "DOCUMENT_NAME": {
+        "type": "VARCHAR",
+        "size": "150"
+      },
+      "DOCUMENT_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "UPLOAD_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      },
+      "PERSON_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "FILE_NAME": {
+        "type": "VARCHAR",
+        "size": "255"
+      },
+      "MIME_TYPE": {
+        "type": "VARCHAR",
+        "size": "255"
+      },
+      "DOCUMENT_BLOB": {
+        "type": "VARBINARY",
+        "size": "MAX"
+      },
+      "VERIFICATION_STATUS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "VERIFIED_BY_TEACHER_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "VERIFIED_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      }
+    },
+    "identity": "DOCUMENT_ID",
+    "primary": [
+      "DOCUMENT_ID"
+    ]
+  },
+  "LEARNER_RESULTS": {
+    "columns": {
+      "LEARNER_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SUBJECT_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "EXAM_TYPE_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "PERCENTAGE": {
+        "type": "DECIMAL",
+        "size": "5,2"
+      },
+      "VERIFICATION_STATUS_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "VERIFIED_BY_TEACHER_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "VERIFIED_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      }
+    },
+    "identity": null,
+    "primary": [
+      "LEARNER_ID",
+      "SUBJECT_ID",
+      "EXAM_TYPE_ID"
+    ]
+  },
+  "LEARNER_SUBJECTS": {
+    "columns": {
+      "LEARNER_SUBJECT_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "LEARNER_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "SUBJECT_ID": {
+        "type": "INT",
+        "size": null
+      },
+      "ENROLLMENT_DATE": {
+        "type": "VARCHAR",
+        "size": "20"
+      }
+    },
+    "identity": "LEARNER_SUBJECT_ID",
+    "primary": [
+      "LEARNER_SUBJECT_ID"
+    ]
+  }
+}

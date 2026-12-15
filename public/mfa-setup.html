@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en-ZA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Optional administrator MFA | Varsity Vault</title>
+    <link
+      rel="preload"
+      href="/assets/fonts/inter-latin-variable.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/assets/css/app.css" />
+    <link rel="stylesheet" href="/assets/css/wsu-theme.css?v=2.0.0" />
+    <link rel="stylesheet" href="/assets/css/account-security.css?v=2.0.0" />
+    <script type="module" src="/assets/js/mfa-setup.js"></script>
+  </head>
+  <body class="account-security-page">
+    <main class="account-security-card">
+      <a class="account-security-brand" href="/">Varsity Vault</a>
+      <p class="eyebrow">ADMINISTRATOR SECURITY</p>
+      <h1>Protect your administrator account</h1>
+      <p class="account-security-intro">
+        Adding an authenticator app is optional. You can return to the administrator workspace
+        without enabling MFA. Save the recovery codes shown at the end if you choose to enable it.
+      </p>
+      <form id="mfa-start" class="account-security-form">
+        <label>
+          Current password
+          <input name="currentPassword" type="password" autocomplete="current-password" required />
+        </label>
+        <button type="submit">Start MFA setup</button>
+      </form>
+      <section id="mfa-enrolment" hidden>
+        <p>Add this key in your authenticator app:</p>
+        <code id="mfa-secret"></code>
+        <details>
+          <summary>Manual setup details</summary>
+          <code id="mfa-uri"></code>
+        </details>
+        <form id="mfa-confirm" class="account-security-form">
+          <label>
+            Authenticator code
+            <input
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              required
+            />
+          </label>
+          <button type="submit">Enable MFA</button>
+        </form>
+      </section>
+      <section id="recovery-section" hidden>
+        <h2>Save your recovery codes</h2>
+        <p>Each code works once. Store them somewhere separate from your password.</p>
+        <pre id="recovery-codes"></pre>
+        <button id="finish-mfa" type="button">Continue to administrator workspace</button>
+      </section>
+      <p id="feedback" role="status" class="account-security-feedback"></p>
+      <a href="/admin/overview.html" class="inline-link">
+        Skip for now and go to administrator workspace
+      </a>
+      <br />
+      <a href="/login.html" class="inline-link">Sign out and return to sign in</a>
+      <small>2028 university entry</small>
+    </main>
+  </body>
+</html>
