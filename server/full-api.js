@@ -571,13 +571,13 @@ export function fullApi(
       );
     return queueEmail(await emailVerificationMessage(db, personId, email));
   };
-  const activeInvitation = async (db, personId) =>
+  const pendingInvitation = async (db, personId) =>
     (
       await db.list("security.AccountTokens", {
         PERSON_ID: personId,
         PURPOSE: "account-invitation",
       })
-    ).some((item) => item.EXPIRES > now());
+    ).length > 0;
   const wrap =
     (fn, { publicRoute = false, minimumDuration = 0 } = {}) =>
     async (req, res, next) => {
@@ -1016,7 +1016,7 @@ export function fullApi(
             !account.DISABLED &&
             (!verification || !verification.VERIFIED_AT)
           ) {
-            const message = await ((await activeInvitation(
+            const message = await ((await pendingInvitation(
               db,
               account.PERSON_ID,
             ))
@@ -1099,7 +1099,7 @@ export function fullApi(
             )[0];
             if (!verified || !verified.VERIFIED_AT) {
               if (emailAvailable) {
-                const message = await ((await activeInvitation(
+                const message = await ((await pendingInvitation(
                   db,
                   account.PERSON_ID,
                 ))
@@ -2778,7 +2778,7 @@ export function fullApi(
           username: a.USERNAME,
           disabled: Boolean(a.DISABLED),
           emailVerified: Boolean(verification?.VERIFIED_AT),
-          accountSetupPending: await activeInvitation(db, a.PERSON_ID),
+          accountSetupPending: await pendingInvitation(db, a.PERSON_ID),
           user: context,
           identityWarnings: warnings,
           identitySyncAvailable:
@@ -2819,7 +2819,7 @@ export function fullApi(
             PERSON_ID: account.PERSON_ID,
           })
         )[0],
-        invitation = await activeInvitation(db, account.PERSON_ID),
+        invitation = await pendingInvitation(db, account.PERSON_ID),
         email = normalizeIdentity(account.USERNAME);
       if (!emailPattern.test(email) || hasRepeatedEmailSuffix(email))
         throw bad(

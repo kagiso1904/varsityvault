@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { isEmailLike } from "./identity.js";
 
 let transporter;
 
@@ -13,6 +14,11 @@ export function emailDeliveryReady() {
     return false;
   }
   if (mode === "console") return process.env.NODE_ENV !== "production";
+  if (mode === "brevo")
+    return Boolean(
+      process.env.BREVO_API_KEY?.trim() &&
+      isEmailLike(process.env.BREVO_FROM?.trim()),
+    );
   if (mode !== "smtp") return false;
   const port = Number(process.env.SMTP_PORT || 587);
   const user = String(process.env.SMTP_USER || "").trim(),
@@ -88,7 +94,33 @@ export async function sendAccountEmail({ to, subject, text }) {
     console.info(`Local account email for ${to}:\n${subject}\n${text}`);
     return;
   }
+  if (mode === "brevo") {
+    if (!emailDeliveryReady())
+      throw new Error("Brevo email is not configured.");
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": process.env.BREVO_API_KEY.trim(),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "Varsity Vault", email: process.env.BREVO_FROM.trim() },
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    await response.body?.cancel();
+    if (!response.ok)
+      throw Object.assign(new Error("Brevo rejected the email."), {
+        code: `BREVO_${response.status}`,
+      });
+    return;
+  }
   if (mode !== "smtp")
-    throw new Error("Set EMAIL_MODE=smtp to enable account email delivery.");
+    throw new Error(
+      "Configure an email transport to enable account email delivery.",
+    );
   await smtpTransport().sendMail({ to, subject, text });
 }

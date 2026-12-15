@@ -25,7 +25,7 @@ try {
     );
   if (!emailDeliveryReady())
     throw new Error(
-      "Configure EMAIL_MODE=console for local setup or configure SMTP and PUBLIC_APP_URL before creating the administrator.",
+      "Configure EMAIL_MODE=console for local setup or configure a production email transport and PUBLIC_APP_URL before creating the administrator.",
     );
   const existing = (
     await db.list("security.Accounts", { USERNAME: username.toLowerCase() })

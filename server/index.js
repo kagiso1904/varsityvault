@@ -4,6 +4,7 @@ import { seedLocal } from "./seed.js";
 import { encryptionKey } from "./mfa.js";
 import { initializePostgres } from "./db/initialize.js";
 import { ensureReferenceData } from "./reference-data.js";
+import { inviteFirstAdministrator } from "./first-admin.js";
 const port = Number(process.env.PORT || 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be 1–65535.");
@@ -48,9 +49,24 @@ if (referenceData.locations.linksAdded)
     "Linked university campus cities:",
     referenceData.locations.linksAdded,
   );
-const server = createFullApplication(store).listen(port, host, () =>
-  console.log(`Varsity Vault (${mode}): http://${host}:${port}/`),
-);
+const server = createFullApplication(store).listen(port, host, () => {
+  console.log(`Varsity Vault (${mode}): http://${host}:${port}/`);
+  if (mode === "postgres" && process.env.FIRST_ADMIN_EMAIL) {
+    void inviteFirstAdministrator(store)
+      .then((sent) => {
+        if (sent)
+          console.log(
+            "First administrator invitation accepted by the email transport.",
+          );
+      })
+      .catch((error) => {
+        console.error(
+          "First administrator setup failed:",
+          error.code || error.name,
+        );
+      });
+  }
+});
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () =>
     server.close(async () => {
