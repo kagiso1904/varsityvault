@@ -17,3 +17,9 @@ Set `TEST_DATABASE_URL` to a dedicated, empty PostgreSQL database whose name end
 ## Render
 
 `render.yaml` defines a Free Node web service and Free PostgreSQL database in Frankfurt, with the database reachable only over Render's private network. Public registration and file uploads default to disabled and are explicitly disabled in the Blueprint. Render's Free PostgreSQL database expires 30 days after creation. See [Render Free instances](https://render.com/docs/free#free-render-postgres).
+
+### First administrator on Render Free
+
+Set `EMAIL_MODE=brevo`, `BREVO_FROM` to a verified sender, `BREVO_API_KEY` directly in Render, and `PUBLIC_APP_URL` to the site's HTTPS address. Brevo's HTTPS API sends invitations and account recovery emails. Render Free blocks the standard SMTP ports.
+
+Set `FIRST_ADMIN_EMAIL` to the initial administrator's inbox. To assign a school during setup, set `FIRST_ADMIN_SCHOOL` to a JSON object with `name`, `emis`, `city` and `province` fields. On a database with no administrator or previous bootstrap, the app creates the account and emails a one-time link to set the password and verify the inbox. If delivery fails, correct the email settings and use the account recovery page to request a new invitation. Remove the two `FIRST_ADMIN_*` settings after provisioning.
