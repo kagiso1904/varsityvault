@@ -290,6 +290,35 @@ test(
               ).some((x) => x.UNI_QUAL_ID === createdId),
               false,
             );
+            const auditId = randomBytes(16).toString("hex");
+            await store.insert("security.Audit", {
+              AUDIT_ID: auditId,
+              PERSON_ID: account.personId,
+              EVENT: "admissions.results",
+              DETAIL: JSON.stringify({
+                rows: [{ PERCENTAGE: 99 }],
+                notes: "private synthetic note",
+                token: "private synthetic token",
+                count: 7,
+              }),
+              CREATED_AT: new Date().toISOString(),
+            });
+            const audit = await get("/api/admin/audit", sessionCookie);
+            assert.equal(audit.status, 200, await audit.clone().text());
+            assert.deepEqual(
+              JSON.parse(
+                (await audit.json()).events.find(
+                  (event) => event.AUDIT_ID === auditId,
+                ).DETAIL,
+              ),
+              { count: 7 },
+            );
+            const accounts = await get("/api/admin/accounts", sessionCookie);
+            assert.equal(accounts.status, 200, await accounts.clone().text());
+            assert.doesNotMatch(
+              await accounts.text(),
+              /PASSWORD_HASH|private synthetic token/,
+            );
           }
           const forbidden = await post(
             "/api/auth/logout",
@@ -556,5 +585,33 @@ test(
         );
       },
     );
+    await t.test("ambiguous normalized legacy logins fail closed", async () => {
+      const account = fixture.accounts.find((x) => x.role === "learner");
+      const duplicate = await store.createPerson(
+        {
+          FIRST_NAME: "Synthetic",
+          LAST_NAME: "Duplicate",
+          EMAIL: "synthetic-only@example.test",
+        },
+        { type: "L", schoolId: fixture.schoolId },
+      );
+      await store.insert("security.Accounts", {
+        ACCOUNT_ID: randomBytes(16).toString("hex"),
+        PERSON_ID: duplicate.PERSON_ID,
+        USERNAME: account.email.toUpperCase(),
+        PASSWORD_HASH: "unused-test-hash",
+        DISABLED: 0,
+      });
+      assert.equal(
+        (await store.findAccountsByUsername(account.email)).length,
+        2,
+      );
+      const result = await post("/api/auth/login", {
+        username: account.email,
+        password,
+      });
+      assert.equal(result.status, 401);
+      assert.equal(result.headers.get("set-cookie"), null);
+    });
   },
 );

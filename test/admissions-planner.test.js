@@ -4,7 +4,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { LocalStore } from "../server/storage.js";
 import { createFullApplication } from "../server/app.js";
-import { digest } from "../server/security.js";
+import { digest, passwordHash } from "../server/security.js";
 import { seedLookups } from "../server/seed.js";
 import { initializePostgres } from "../server/db/initialize.js";
 import { loadAdmissionProfiles } from "../server/admissions-import.js";
@@ -493,6 +493,41 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
       (row) => row.UNI_QUAL_ID === createdId,
     ),
   );
+  const auditId = randomUUID();
+  await db.insert("security.Audit", {
+    AUDIT_ID: auditId,
+    PERSON_ID: admin.PERSON_ID,
+    EVENT: "admissions.results",
+    DETAIL: JSON.stringify({
+      rows: [{ PERCENTAGE: 99 }],
+      notes: "PRIVATE REVIEW NOTE",
+      token: "SECRET_TOKEN",
+      count: 7,
+      examId: exam.EXAM_TYPE_ID,
+    }),
+    CREATED_AT: new Date().toISOString(),
+  });
+  const auditResponse = await get("/api/admin/audit", adminCookie);
+  assert.equal(auditResponse.status, 200);
+  const event = (await auditResponse.json()).events.find(
+    (v) => v.AUDIT_ID === auditId,
+  );
+  assert.deepEqual(JSON.parse(event.DETAIL), {
+    count: 7,
+    examId: exam.EXAM_TYPE_ID,
+  });
+  assert.equal((await get("/api/admin/audit", teacherCookie)).status, 403);
+  const directoryResponse = await get("/api/admin/accounts", adminCookie);
+  assert.equal(
+    directoryResponse.status,
+    200,
+    await directoryResponse.clone().text(),
+  );
+  const directoryText = await directoryResponse.text();
+  assert.doesNotMatch(
+    directoryText,
+    /PASSWORD_HASH|test-not-login|SECRET_TOKEN/,
+  );
   for (const path of [
     "/assets/js/review.js",
     "/assets/js/portals.js",
@@ -753,4 +788,105 @@ test("shortlist sanitization and downloadable planning checklist contain no pers
     ]),
     /user:pass/,
   );
+});
+
+test("normalized duplicate accounts fail sign-in closed instead of selecting an arbitrary legacy identity", async (t) => {
+  const db = new LocalStore(":memory:");
+  t.after(() => db.close());
+  await seedLookups(db, { development: true });
+  const school = (await db.list("SCHOOLS"))[0];
+  const password = "synthetic long password";
+  const hash = await passwordHash(password);
+  const first = await db.createPerson(
+    { FIRST_NAME: "Test", LAST_NAME: "First", EMAIL: "duplicate@example.test" },
+    { type: "L", schoolId: school.SCHOOL_ID },
+  );
+  const second = await db.createPerson(
+    { FIRST_NAME: "Test", LAST_NAME: "Second", EMAIL: "second@example.test" },
+    { type: "L", schoolId: school.SCHOOL_ID },
+  );
+  const account = async (person, username) =>
+    db.insert("security.Accounts", {
+      ACCOUNT_ID: randomUUID(),
+      PERSON_ID: person.PERSON_ID,
+      USERNAME: username,
+      PASSWORD_HASH: hash,
+      DISABLED: 0,
+    });
+  await account(first, "duplicate@example.test");
+  await db.insert("security.EmailVerifications", {
+    PERSON_ID: first.PERSON_ID,
+    VERIFIED_AT: new Date().toISOString(),
+  });
+  const server = createFullApplication(db).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const login = () =>
+    fetch("http://127.0.0.1:" + server.address().port + "/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "DUPLICATE@example.test", password }),
+    });
+  assert.equal((await login()).status, 200);
+  await account(second, " DUPLICATE@EXAMPLE.TEST ");
+  assert.equal(
+    (await db.findAccountsByUsername("duplicate@example.test")).length,
+    2,
+  );
+  assert.ok(
+    (await db.accountDirectory()).every((row) => !("PASSWORD_HASH" in row)),
+  );
+  const ambiguous = await login();
+  assert.equal(ambiguous.status, 401);
+  assert.equal(ambiguous.headers.get("set-cookie"), null);
+  assert.doesNotMatch(
+    await ambiguous.text(),
+    /duplicate|ambiguous|administrator review/i,
+  );
+});
+
+test("login limits distributed account guessing and password spraying without storing clear-text identities", async (t) => {
+  const db = new LocalStore(":memory:");
+  t.after(() => db.close());
+  const previous = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = "1";
+  t.after(() => {
+    if (previous === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = previous;
+  });
+  const server = createFullApplication(db).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const login = (username, ip) =>
+    fetch("http://127.0.0.1:" + server.address().port + "/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": ip },
+      body: JSON.stringify({
+        username,
+        password: "synthetic incorrect password",
+      }),
+    });
+  for (let i = 1; i <= 10; i++) {
+    const result = await login("absent@example.test", "198.51.100." + i);
+    assert.equal(result.status, i === 10 ? 429 : 401);
+  }
+  assert.equal(
+    (await login("absent@example.test", "198.51.100.11")).status,
+    429,
+  );
+  assert.equal(
+    (await login("another@example.test", "198.51.100.11")).status,
+    401,
+  );
+  const ip = "203.0.113.12";
+  const key = digest("login|ip|" + ip);
+  await db.insert("security.LoginAttempts", {
+    ATTEMPT_KEY: key,
+    FAILURES: 99,
+    WINDOW_START: new Date().toISOString(),
+    BLOCKED_UNTIL: "",
+  });
+  assert.equal((await login("spray@example.test", ip)).status, 429);
+  const rows = await db.list("security.LoginAttempts");
+  assert.ok(rows.every((row) => /^[a-f0-9]{64}$/.test(row.ATTEMPT_KEY)));
 });

@@ -13,10 +13,11 @@ its Supabase project and all user databases remain untouched.
 | Guest discovery | A responsive, searchable directory of the 26 bundled South African university profiles and 260 programme planning references, with province and institution filters. Its static public API excludes staff drafts, learner records and synthetic database rows. |
 | Personal planning | Compare two or three programmes against one saved exam snapshot, respecting each programme's exact configured scoring scale and subject rules. Show score gaps, missing files, unverified files and linked sources. Shortlist choices stay in the current tab; a downloadable checklist contains only public programme references and generic document types. |
 | Admissions truthfulness | All 261 bundled profiles had configured 2028 dates and older or unspecified source years. They remain useful for planning, not official application deadlines or confirmed eligibility. A searchable staff review queue distinguishes pending/reviewed/inactive source states. Unknown minima, dates and links can remain blank; current attestation requires official source, score and opening/closing dates, and READY scoring rules. An unpublished closing time is not fabricated: on the closing date the internal platform conservatively asks the learner to check the university directly. Reimport preserves both reviewed sources and manual pending drafts. |
-| Exam precedence | A learner's most recent exam milestone takes precedence, even when incomplete or lower than previous marks. No mixing of marks between examinations. Deterministic tie-breaking and required subject-group checks improve the existing policy engine. |
+| Exam precedence | A learner's most recent exam milestone takes precedence, even when incomplete or lower than previous marks. No mixing of marks between examinations. Deterministic tie-breaking and required subject-group checks improve the existing policy engine. Constrained search prunes only impossible or non-improving combinations, with exact equivalence against the original exhaustive search. |
 | Student and teacher UX | Learner internal application cards and timelines show the next step; teacher guidance shows latest milestone, verified document counts and internal applications, with school-scoped links. Unsaved marks stay in the current tab, with sign-out warning and safe migration of a legacy draft. |
 | Role privacy | A university representative cannot see an application's learner identity or evidence before career educator screening. Later access is restricted to the assigned university, workflow stage, complete verified exam evidence and relevant verified files. Timeline bindings expose version metadata instead of raw marks. Career educator screening requires the current evidence-review token. |
 | Accessibility and performance | Mobile navigation has accurate expanded state, hides inactive links from keyboard focus and restores focus on Escape. Programme search is responsive; button hover contrast and long selected programme labels were corrected. Catalogue reads use bounded table queries; staff list no longer computes a private evidence hash for every application. |
+| Account and audit safety | Normalized login lookup returns only matching accounts, fails ambiguous legacy identities closed and limits distributed account guessing and IP password spraying. Account directory no longer reads password hashes; the audit list returns at most 200 redacted event summaries rather than raw marks or private notes. |
 | No public demos | Four obsolete browser-only demo files were preserved unchanged outside the public/shared static directories. Their old URLs return 404. The optional sample seeder requires a dedicated `_test` or `_sample` database and refuses production mode. |
 
 The guest directory intentionally does not claim that every qualification offered
@@ -28,7 +29,7 @@ available in the authenticated workspace.
 ## Verification
 
 - Node.js 24: syntax checks, regression tests and diff checks passed.
-- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **19/19
+- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **25/25
   tests passed**, including real schema initialization, account/role scope,
   application screening and stale-evidence rejection, unknown-source draft/attestation transitions, and disabled public
   registration and upload endpoints.
@@ -38,6 +39,8 @@ available in the authenticated workspace.
   tracking, teacher screening, the representative evidence boundary and staff source review. Run
   the optional `npm run test:browser` in a local test environment.
 - All academic and identity fixtures were isolated from external systems.
+
+A separate local scoring comparison covered 1,566 synthetic combinations across all 261 bundled policy profiles, with zero output differences, and 150 independent weighted brute-force cases. A constrained 20-subject/10-selection synthetic workload measured median 92.990 ms before the optimization and 0.019 ms after; the impossible-required-subject case measured 89.508 ms and 0.015 ms. These measurements describe an isolated computation, not production latency or throughput.
 
 No database schema, migration ledger, infrastructure settings or ERD entities
 were changed by the integration. The consolidated implementation ERD remains

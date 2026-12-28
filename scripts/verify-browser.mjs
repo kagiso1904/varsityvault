@@ -471,9 +471,9 @@ try {
   await ap.locator('input[name="minScore"]').fill("18");
   await ap.getByRole("button", { name: "Save staff attestation" }).click();
   await ap.waitForFunction(() =>
-    document
-      .querySelector("#feedback")
-      ?.textContent.includes("Programme offering saved"),
+    [...document.querySelectorAll('[data-offering-state="reviewed"]')].some(
+      (row) => row.textContent.includes("Unpublished test programme"),
+    ),
   );
   await ap.locator("#offering-review-filter").selectOption("reviewed");
   assert.match(

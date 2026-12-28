@@ -348,11 +348,17 @@ async function history(db, a, target, u) {
   });
 }
 const emailPattern = { test: isEmailLike };
-const findAccountByUsername = async (db, username) =>
-  (await db.list("security.Accounts")).find(
-    (account) =>
-      normalizeIdentity(account.USERNAME) === normalizeIdentity(username),
-  );
+const findAccountByUsername = async (db, username) => {
+  const matches = await db.findAccountsByUsername(normalizeIdentity(username));
+  if (matches.length !== 1) {
+    // Ambiguous legacy identities must not choose an account unpredictably.
+    // Return a disabled existence marker so create/reset/resend also fail closed.
+    return matches.length
+      ? { ...matches[0], DISABLED: 1, PASSWORD_HASH: null }
+      : null;
+  }
+  return matches[0];
+};
 const personMatchMessage = (matches) =>
   matches.length > 1
     ? "Multiple existing person records match this email. Ask an administrator to resolve the duplicate records before continuing."
@@ -869,13 +875,38 @@ export function fullApi(
     wrap(
       async (db, u, req, res) => {
         const username = text(req.body.username, 100).toLowerCase(),
-          key = digest(req.ip + "|" + username),
           timestamp = Date.now(),
           windowMs = 900000;
-        const prior = (
-          await db.list("security.LoginAttempts", { ATTEMPT_KEY: key })
-        )[0];
-        if (prior?.BLOCKED_UNTIL && Date.parse(prior.BLOCKED_UNTIL) > timestamp)
+        // Keep the original pair limit, add a cross-IP account limit and a
+        // higher per-IP spray limit for shared school networks.
+        const scopes = [
+          {
+            key: digest(req.ip + "|" + username),
+            limit: 10,
+            clearOnSuccess: true,
+          },
+          {
+            key: digest("login|account|" + username),
+            limit: 10,
+            clearOnSuccess: true,
+          },
+          {
+            key: digest("login|ip|" + req.ip),
+            limit: 100,
+            clearOnSuccess: false,
+          },
+        ];
+        for (const scope of scopes)
+          scope.prior = (
+            await db.list("security.LoginAttempts", { ATTEMPT_KEY: scope.key })
+          )[0];
+        if (
+          scopes.some(
+            ({ prior }) =>
+              prior?.BLOCKED_UNTIL &&
+              Date.parse(prior.BLOCKED_UNTIL) > timestamp,
+          )
+        )
           return {
             __httpStatus: 429,
             error: "Too many sign-in attempts. Try again in 15 minutes.",
@@ -886,48 +917,53 @@ export function fullApi(
           account?.PASSWORD_HASH || dummyPasswordHash,
         );
         if (!valid || !account || account.DISABLED) {
-          const active =
+          let blocked = false;
+          for (const scope of scopes) {
+            const prior = scope.prior;
+            const active =
               prior &&
               Number.isFinite(Date.parse(prior.WINDOW_START)) &&
-              timestamp - Date.parse(prior.WINDOW_START) < windowMs,
-            failures = (active ? Number(prior.FAILURES) : 0) + 1,
-            windowStart = active
-              ? prior.WINDOW_START
-              : new Date(timestamp).toISOString(),
-            blockedUntil =
-              failures >= 10
+              timestamp - Date.parse(prior.WINDOW_START) < windowMs;
+            const failures = (active ? Number(prior.FAILURES) : 0) + 1;
+            const blockedUntil =
+              failures >= scope.limit
                 ? new Date(timestamp + windowMs).toISOString()
                 : "";
-          if (prior)
-            await db.update(
-              "security.LoginAttempts",
-              { ATTEMPT_KEY: key },
-              {
-                FAILURES: failures,
-                WINDOW_START: windowStart,
-                BLOCKED_UNTIL: blockedUntil,
-              },
-            );
-          else
-            await db.insert("security.LoginAttempts", {
-              ATTEMPT_KEY: key,
+            blocked ||= Boolean(blockedUntil);
+            const values = {
               FAILURES: failures,
-              WINDOW_START: windowStart,
+              WINDOW_START: active
+                ? prior.WINDOW_START
+                : new Date(timestamp).toISOString(),
               BLOCKED_UNTIL: blockedUntil,
-            });
+            };
+            if (prior)
+              await db.update(
+                "security.LoginAttempts",
+                { ATTEMPT_KEY: scope.key },
+                values,
+              );
+            else
+              await db.insert("security.LoginAttempts", {
+                ATTEMPT_KEY: scope.key,
+                ...values,
+              });
+          }
           return {
-            __httpStatus: failures >= 10 ? 429 : 401,
-            error:
-              failures >= 10
-                ? "Too many sign-in attempts. Try again in 15 minutes."
-                : "Incorrect username or password.",
+            __httpStatus: blocked ? 429 : 401,
+            error: blocked
+              ? "Too many sign-in attempts. Try again in 15 minutes."
+              : "Incorrect username or password.",
           };
         }
         const context = await userContext(db, account.PERSON_ID);
         if (!context)
           throw bad("The account needs a single assigned role.", 403);
-        if (prior)
-          await db.remove("security.LoginAttempts", { ATTEMPT_KEY: key });
+        for (const scope of scopes)
+          if (scope.clearOnSuccess && scope.prior)
+            await db.remove("security.LoginAttempts", {
+              ATTEMPT_KEY: scope.key,
+            });
         const verification = (
           await db.list("security.EmailVerifications", {
             PERSON_ID: account.PERSON_ID,
@@ -2795,7 +2831,7 @@ export function fullApi(
     "/admin/unlinked",
     wrap(async (db, u) => {
       role(u, "admin");
-      const linked = await db.list("security.Accounts"),
+      const linked = await db.accountDirectory(),
         people = [];
       for (const p of await db.list("PERSONS"))
         if (!linked.some((account) => sameId(account.PERSON_ID, p.PERSON_ID))) {
@@ -2822,7 +2858,7 @@ export function fullApi(
         context = await userContext(db, personId);
       if (!context)
         throw bad("The existing person must have exactly one assigned role.");
-      const existingAccounts = await db.list("security.Accounts");
+      const existingAccounts = await db.accountDirectory();
       if (
         existingAccounts.some((account) => sameId(account.PERSON_ID, personId))
       )
@@ -2932,28 +2968,27 @@ export function fullApi(
     wrap(async (db, u) => {
       role(u, "admin");
       const out = [],
-        people = await db.list("PERSONS"),
-        auditRows = await db.list("security.Audit");
-      const detailFor = (event) => {
+        people = await db.list("PERSONS");
+      const auditRows = await db.accountAuditEvents();
+      const identityKey = (id) =>
+        id == null ? "" : String(Number.isFinite(Number(id)) ? Number(id) : id);
+      const byPerson = new Map();
+      for (const event of auditRows) {
+        let detail = {};
         try {
-          return JSON.parse(event.DETAIL || "{}");
-        } catch {
-          return {};
-        }
-      };
+          detail = JSON.parse(event.DETAIL || "{}");
+        } catch {}
+        const key = identityKey(detail.personId ?? event.PERSON_ID);
+        if (!byPerson.has(key)) byPerson.set(key, []);
+        byPerson.get(key).push(event);
+      }
+      for (const rows of byPerson.values())
+        rows.sort((a, b) =>
+          String(a.CREATED_AT || "").localeCompare(String(b.CREATED_AT || "")),
+        );
       const auditForPerson = (personId) =>
-        auditRows
-          .filter((event) =>
-            detailFor(event).personId != null
-              ? sameId(detailFor(event).personId, personId)
-              : sameId(event.PERSON_ID, personId),
-          )
-          .sort((a, b) =>
-            String(a.CREATED_AT || "").localeCompare(
-              String(b.CREATED_AT || ""),
-            ),
-          );
-      for (const a of await db.list("security.Accounts")) {
+        byPerson.get(identityKey(personId)) || [];
+      for (const a of await db.accountDirectory()) {
         const verification = (
             await db.list("security.EmailVerifications", {
               PERSON_ID: a.PERSON_ID,
@@ -3181,19 +3216,50 @@ export function fullApi(
     "/admin/audit",
     wrap(async (db, u) => {
       role(u, "admin");
-      const people = new Map(
-        (await db.list("PERSONS")).map((person) => [
-          String(person.PERSON_ID),
-          [person.FIRST_NAME, person.LAST_NAME].filter(Boolean).join(" "),
-        ]),
-      );
-      const events = (await db.list("security.Audit"))
-        .sort((a, b) => b.CREATED_AT.localeCompare(a.CREATED_AT))
-        .slice(0, 200)
-        .map(({ PERSON_ID, ...event }) => ({
-          ...event,
-          actor: people.get(String(PERSON_ID)) || "System",
-        }));
+      const allowed = new Set([
+        "role",
+        "invitation",
+        "method",
+        "count",
+        "table",
+        "operator",
+        "target",
+        "status",
+        "bytes",
+        "applicationId",
+        "offeringId",
+        "examId",
+      ]);
+      const summarize = (raw) => {
+        try {
+          const data = JSON.parse(raw || "{}");
+          const safe = Object.fromEntries(
+            Object.entries(data)
+              .filter(
+                ([key, val]) =>
+                  allowed.has(key) &&
+                  ["string", "number", "boolean"].includes(typeof val),
+              )
+              .map(([key, val]) => [
+                key,
+                typeof val === "string"
+                  ? val.replace(/[\u0000-\u001f]/g, " ").slice(0, 120)
+                  : val,
+              ]),
+          );
+          return JSON.stringify(safe);
+        } catch {
+          return "{}";
+        }
+      };
+      const events = (await db.recentAuditEvents()).map((row) => ({
+        AUDIT_ID: row.AUDIT_ID,
+        EVENT: row.EVENT,
+        CREATED_AT: row.CREATED_AT,
+        DETAIL: summarize(row.DETAIL),
+        actor:
+          [row.FIRST_NAME, row.LAST_NAME].filter(Boolean).join(" ") || "System",
+      }));
       return { events };
     }),
   );

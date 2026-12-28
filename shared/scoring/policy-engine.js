@@ -31,6 +31,9 @@ export function evaluateConfiguredScoring(
       count > 10 ||
       !number(divisor) ||
       divisor <= 0 ||
+      !number(cfg.floor) ||
+      cfg.floor < 0 ||
+      cfg.floor > 100 ||
       !["BANDS", "RAW"].includes(mode) ||
       !["SELECTED", "ALL"].includes(cfg.requirements)
     )
@@ -69,7 +72,7 @@ export function evaluateConfiguredScoring(
           if ("weight" in override) weight = override.weight;
         }
       if (m.mark < cfg.floor) p = 0;
-      if (!number(p) || !number(weight) || weight <= 0)
+      if (!number(p) || !number(weight) || weight <= 0 || !number(p * weight))
         throw new Error("Invalid subject points or weighting");
       rows.push({
         subject_id: m.id ?? null,
@@ -109,34 +112,95 @@ export function evaluateConfiguredScoring(
         bonus += b.points;
       }
     }
-    const valid = (selected) =>
-      cfg.groups.every((g) => {
-        const n = selected.filter((r) => includes(g.codes, r.code)).length;
-        return n >= g.min && n <= g.max;
-      }) &&
-      (cfg.requirements !== "SELECTED" ||
-        requirements.every((r) =>
-          requirements.some(
-            (other) =>
-              other.group === r.group &&
-              selected.some(
-                (m) => m.code === other.code && m.mark >= other.minimum,
-              ),
+    // Compile subject-group rules into count constraints. A suffix count tells
+    // us if any remaining combination can satisfy each rule; impossible and
+    // lower-scoring branches are skipped without changing the optimal result.
+    const constraints = [];
+    function addConstraint(matches, min, max) {
+      const suffix = Array(rows.length + 1).fill(0);
+      for (let i = rows.length - 1; i >= 0; i--)
+        suffix[i] = suffix[i + 1] + Number(matches[i]);
+      constraints.push({ matches, min, max, suffix });
+    }
+    for (const g of cfg.groups) {
+      if (
+        !Array.isArray(g.codes) ||
+        !g.codes.length ||
+        !Number.isInteger(g.min) ||
+        !Number.isInteger(g.max) ||
+        g.min < 0 ||
+        g.max < g.min
+      )
+        throw new Error("Invalid scoring group");
+      addConstraint(
+        rows.map((r) => includes(g.codes, r.code)),
+        g.min,
+        g.max,
+      );
+    }
+    if (cfg.requirements === "SELECTED") {
+      const alternatives = new Map();
+      for (const rule of requirements) {
+        if (
+          !Number.isInteger(rule.group) ||
+          typeof rule.code !== "string" ||
+          !number(rule.minimum) ||
+          rule.minimum < 0 ||
+          rule.minimum > 100
+        )
+          throw new Error("Invalid selected-subject requirement");
+        if (!alternatives.has(rule.group)) alternatives.set(rule.group, []);
+        alternatives.get(rule.group).push(rule);
+      }
+      for (const choices of alternatives.values()) {
+        addConstraint(
+          rows.map((row) =>
+            choices.some((r) => row.code === r.code && row.mark >= r.minimum),
           ),
-        ));
+          1,
+          count,
+        );
+      }
+    }
+    const pickedCounts = Array(constraints.length).fill(0);
+    function possible(start, needed) {
+      const remaining = rows.length - start;
+      for (let i = 0; i < constraints.length; i++) {
+        const { suffix, min, max } = constraints[i];
+        const maxPossible = pickedCounts[i] + Math.min(needed, suffix[start]);
+        const minPossible =
+          pickedCounts[i] + Math.max(0, needed - (remaining - suffix[start]));
+        if (maxPossible < min || minPossible > max) return false;
+      }
+      return true;
+    }
     let best = null,
       selected = [];
     function choose(start, picked, total) {
-      if (picked.length === count) {
-        if (valid(picked) && (best == null || total > best)) {
+      const needed = count - picked.length;
+      if (!possible(start, needed)) return;
+      if (!needed) {
+        if (best == null || total > best) {
           best = total;
           selected = [...picked];
         }
         return;
       }
-      for (let i = start; i <= rows.length - (count - picked.length); i++) {
+      // Rows are in stable descending score order. Choosing the highest
+      // remaining contributions is an exact upper bound even with weights.
+      if (best != null) {
+        let upper = total;
+        for (let i = start; i < start + needed; i++)
+          upper += rows[i].points_before_divisor;
+        if (upper <= best) return;
+      }
+      for (let i = start; i <= rows.length - needed; i++) {
         picked.push(rows[i]);
+        for (let c = 0; c < constraints.length; c++)
+          if (constraints[c].matches[i]) pickedCounts[c]++;
         choose(i + 1, picked, total + rows[i].points_before_divisor);
+        for (let c = 0; c < constraints.length; c++)
+          if (constraints[c].matches[i]) pickedCounts[c]--;
         picked.pop();
       }
     }

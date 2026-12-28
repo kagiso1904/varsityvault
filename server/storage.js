@@ -141,6 +141,20 @@ function dashboardConditions(user, status) {
   }
   return { conditions, params };
 }
+const accountAuditEvents = [
+  "register",
+  "account.create",
+  "account.link",
+  "sample.seed",
+  "demo.seed",
+  "profile.update",
+  "admin.person.update",
+  "account.identity.sync",
+  "account.disable",
+  "account.enable",
+];
+const auditLimit = (value) =>
+  Math.max(1, Math.min(200, Math.trunc(Number(value) || 200)));
 const safeLimit = (value) =>
   Math.max(1, Math.min(20, Math.trunc(Number(value) || 8)));
 class Store {
@@ -230,6 +244,38 @@ export class LocalStore extends Store {
         )
         .get(...keys.map((k) => where[k])).n,
     );
+  }
+  async findAccountsByUsername(normalized) {
+    return this.db
+      .prepare(
+        `SELECT * FROM ${this.name("security.Accounts")} WHERE lower(trim(USERNAME, ' ' || char(9) || char(10) || char(13)))=? ORDER BY ACCOUNT_ID LIMIT 2`,
+      )
+      .all(normalized)
+      .map(cloneRow);
+  }
+  async accountDirectory() {
+    return this.db
+      .prepare(
+        `SELECT ACCOUNT_ID,PERSON_ID,USERNAME,DISABLED FROM ${this.name("security.Accounts")}`,
+      )
+      .all()
+      .map(cloneRow);
+  }
+  async accountAuditEvents() {
+    return this.db
+      .prepare(
+        `SELECT PERSON_ID,EVENT,DETAIL,CREATED_AT FROM ${this.name("security.Audit")} WHERE EVENT IN (${accountAuditEvents.map(() => "?").join(",")})`,
+      )
+      .all(...accountAuditEvents)
+      .map(cloneRow);
+  }
+  async recentAuditEvents(limit = 200) {
+    return this.db
+      .prepare(
+        `SELECT A.AUDIT_ID,A.EVENT,A.DETAIL,A.CREATED_AT,P.FIRST_NAME,P.LAST_NAME FROM ${this.name("security.Audit")} A LEFT JOIN ${this.name("PERSONS")} P ON P.PERSON_ID=A.PERSON_ID ORDER BY A.CREATED_AT DESC,A.AUDIT_ID DESC LIMIT ?`,
+      )
+      .all(auditLimit(limit))
+      .map(cloneRow);
   }
   async documentEvidence(personId, verifiedId) {
     return this.db
@@ -524,6 +570,38 @@ export class PostgresStore extends Store {
       where.params,
     );
     return Number(result.rows[0].n);
+  }
+
+  async findAccountsByUsername(normalized) {
+    return (
+      await this.query(
+        `SELECT * FROM ${this.name("security.Accounts")} WHERE lower(btrim("USERNAME", ' ' || chr(9) || chr(10) || chr(13)))=$1 ORDER BY "ACCOUNT_ID" LIMIT 2`,
+        [normalized],
+      )
+    ).rows;
+  }
+  async accountDirectory() {
+    return (
+      await this.query(
+        `SELECT "ACCOUNT_ID","PERSON_ID","USERNAME","DISABLED" FROM ${this.name("security.Accounts")}`,
+      )
+    ).rows;
+  }
+  async accountAuditEvents() {
+    return (
+      await this.query(
+        `SELECT "PERSON_ID","EVENT","DETAIL","CREATED_AT" FROM ${this.name("security.Audit")} WHERE "EVENT"=ANY($1::text[])`,
+        [accountAuditEvents],
+      )
+    ).rows;
+  }
+  async recentAuditEvents(limit = 200) {
+    return (
+      await this.query(
+        `SELECT A."AUDIT_ID",A."EVENT",A."DETAIL",A."CREATED_AT",P."FIRST_NAME",P."LAST_NAME" FROM ${this.name("security.Audit")} A LEFT JOIN ${this.name("PERSONS")} P ON P."PERSON_ID"=A."PERSON_ID" ORDER BY A."CREATED_AT" DESC,A."AUDIT_ID" DESC LIMIT $1`,
+        [auditLimit(limit)],
+      )
+    ).rows;
   }
 
   async documentEvidence(personId, verifiedId) {

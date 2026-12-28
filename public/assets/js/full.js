@@ -265,6 +265,9 @@ const auditDetail = (raw) => {
         "target",
         "status",
         "bytes",
+        "applicationId",
+        "offeringId",
+        "examId",
       ]),
       items = Object.entries(data)
         .filter(
