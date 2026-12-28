@@ -1,0 +1,157 @@
+```mermaid
+erDiagram
+    %% 1. TABLE DEFINITIONS (Must be defined first to prevent GitHub render crashes)
+    CITIES {
+        NUMBER CITYID PK
+        VARCHAR2 CITYNAME
+    }
+    ADDRESSES {
+        NUMBER ADDRESS_ID PK
+        VARCHAR2 STREET_ADDRESS
+        VARCHAR2 SUBURB
+        VARCHAR2 POSTAL_CODE
+        NUMBER CITYID FK
+    }
+    SCHOOLS {
+        NUMBER SCHOOL_ID PK
+        VARCHAR2 SCHOOL_NAME
+        VARCHAR2 SCHOOL_LOCATION
+        VARCHAR2 EMIS_NO
+    }
+    PROGRAMS {
+        NUMBER PROGRAM_ID PK
+        VARCHAR2 PROGRAM_NAME
+    }
+    QUALIFICATIONS {
+        NUMBER QUAL_ID PK
+        VARCHAR2 QUAL_NAME
+        NUMBER PROGRAM_ID FK
+    }
+    ACTIONS {
+        NUMBER ACTION_ID PK
+        VARCHAR2 ACTION_NAME
+    }
+    PERSONS {
+        NUMBER PERSONS_ID PK
+        VARCHAR2 FIRSTNAME
+        VARCHAR2 LAST_NAME
+        VARCHAR2 EMAIL
+        VARCHAR2 USERNAME
+        VARCHAR2 PHONE_NO
+        VARCHAR2 SA_ID_NO
+        NUMBER SCHOOL_ID FK
+        NUMBER ADDRESS_ID FK
+    }
+    LEARNERS {
+        NUMBER LEARNER_ID PK
+        NUMBER PERSONS_ID FK
+    }
+    TEACHERS {
+        NUMBER TEACHER_ID PK
+        NUMBER PERSONS_ID FK
+        VARCHAR2 DEPARTMENT
+    }
+    UNIVERSITIES {
+        NUMBER UNIVERSITY_ID PK
+        VARCHAR2 UNIVERSITY_NAME
+        VARCHAR2 WEBSITE
+        BLOB PROSPECTUS
+        VARCHAR2 PROSPECTUS_FILENAME
+        VARCHAR2 PROSPECTUS_MIMETYPE
+        DATE PROSPECTUS_DATE
+        NUMBER CITYID FK
+    }
+    ITADMINS {
+        NUMBER ITADMIN_ID PK
+        NUMBER PERSON_ID FK
+        NUMBER SCHOOL_ID FK
+        NUMBER UNIVERSITY_ID FK
+    }
+    PROSPECTUSES {
+        NUMBER PROSPECTUS_ID PK
+        NUMBER UNIVERSITY_ID FK
+        NUMBER ACADEMIC_YEAR
+        BLOB PROSPECTUS_FILE
+        VARCHAR2 PUBLICATION_DATE
+        VARCHAR2 PROSPECTUS_FILENAME
+        VARCHAR2 PROSPECTUS_MIMETYPE
+    }
+    UNI_QUALIFICATIONS {
+        NUMBER UNI_QUAL_ID PK
+        NUMBER UNIVERSITY_ID FK
+        NUMBER QUAL_ID FK
+        NUMBER APS_REQ
+    }
+    SUBJECTS {
+        NUMBER SUBJECT_ID PK
+        VARCHAR2 SUBJECT_NAME
+        VARCHAR2 SUBJECT_CODE
+        NUMBER SCHOOL_ID FK
+    }
+    LEARNERMARKS {
+        NUMBER MARK_ID PK
+        NUMBER LEARNER_ID FK
+        NUMBER SUBJECT_ID FK
+        NUMBER GRADE11_FINAL_MARK
+        NUMBER GRADE12_JUNE_MARK
+        NUMBER GRADE12_PRELIM_MARK
+        NUMBER GRADE12_FINAL
+    }
+    DOCUMENTS {
+        NUMBER DOCUMENT_ID PK
+        VARCHAR2 DOCUMENT_NAME
+        VARCHAR2 DOCUMENT_TYPE
+        DATE UPLOAD_DATE
+        NUMBER LEARNER_ID FK
+    }
+    APPLICATIONS {
+        NUMBER APPLICATION_ID PK
+        NUMBER LEARNER_ID FK
+        NUMBER UNIVERSITY_ID FK
+        TIMESTAMP APPLICATION_DATE
+        VARCHAR2 APPLICATION_STATUS
+        VARCHAR2 PROGRAM_NAME
+        NUMBER ACADEMIC_YEAR
+        VARCHAR2 STUDY_MODE
+    }
+    APPLICATION_PROCESSES {
+        NUMBER APP_PROC_ID PK
+        NUMBER APP_ID FK
+        NUMBER ACTION_ID FK
+        VARCHAR2 ACTION_DATE
+    }
+
+    %% 2. RELATIONSHIPS (Placed at the bottom to ensure safe drawing)
+    
+    %% Specialization / Subtypes
+    PERSONS ||--o| LEARNERS : "is-a (disjoint)"
+    PERSONS ||--o| TEACHERS : "is-a (disjoint)"
+    PERSONS ||--o| ITADMINS : "is-a (disjoint)"
+    
+    %% Core Entity Relationships
+    SCHOOLS ||--o{ PERSONS : "associates"
+    ADDRESSES ||--o{ PERSONS : "locates"
+    CITIES ||--o{ ADDRESSES : "has"
+    CITIES ||--o{ UNIVERSITIES : "has"
+    
+    %% Academic & Subject Relationships
+    PROGRAMS ||--o{ QUALIFICATIONS : "includes"
+    QUALIFICATIONS ||--o{ UNI_QUALIFICATIONS : "offered as"
+    UNIVERSITIES ||--o{ UNI_QUALIFICATIONS : "offers"
+    SCHOOLS ||--o{ SUBJECTS : "teaches"
+    SUBJECTS ||--o{ LEARNERMARKS : "assessed in"
+    
+    %% IT Admin Cross-Links
+    ITADMINS }o--|| UNIVERSITIES : "employed by"
+    ITADMINS }o--|| SCHOOLS : "manages"
+    
+    %% Learner specific relationships
+    LEARNERS ||--o{ DOCUMENTS : "uploads"
+    LEARNERS ||--o{ LEARNERMARKS : "achieves"
+    LEARNERS ||--o{ APPLICATIONS : "submits"
+    
+    %% Application & University Relationships
+    UNIVERSITIES ||--o{ PROSPECTUSES : "publishes"
+    UNIVERSITIES ||--o{ APPLICATIONS : "receives"
+    APPLICATIONS ||--o{ APPLICATION_PROCESSES : "undergoes"
+    ACTIONS ||--o{ APPLICATION_PROCESSES : "defines"
