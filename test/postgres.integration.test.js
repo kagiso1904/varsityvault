@@ -172,6 +172,25 @@ test(
                   Array.isArray(result.unverifiedDocuments),
               ),
             );
+            const uct = catalogue.offerings
+              .filter((o) => o.university === "University of Cape Town")
+              .slice(0, 2);
+            assert.equal(uct.length, 2);
+            const uctComparison = await get(
+              "/api/offerings/compare?" +
+                new URLSearchParams({
+                  examTypeId: String(exam.EXAM_TYPE_ID),
+                  offeringIds: uct.map((o) => o.UNI_QUAL_ID).join(","),
+                }),
+              sessionCookie,
+            );
+            assert.equal(uctComparison.status, 200);
+            const uctResults = (await uctComparison.json()).comparisons;
+            assert.ok(
+              uctResults.every(
+                (r) => !r.eligible && /repeat attempts/.test(r.contextNote),
+              ),
+            );
             assert.equal((await get("/api/public-programmes")).status, 200);
             const blocked = await post(
               "/api/applications",

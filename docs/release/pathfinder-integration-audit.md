@@ -32,7 +32,7 @@ available in the authenticated workspace.
 ## Verification
 
 - Node.js 24: syntax checks, regression tests and diff checks passed.
-- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **25/25
+- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **32/32
   tests passed**, including real schema initialization, account/role scope,
   application screening and stale-evidence rejection, unknown-source draft/attestation transitions, unconfirmed mode and empty attachment rejection, and disabled public
   registration and upload endpoints.
@@ -41,8 +41,10 @@ available in the authenticated workspace.
   keyboard navigation, privacy-preserving drafts, internal application
   tracking, teacher screening, the representative evidence boundary, staff source review and confirmed-mode internal application creation. Run
   the optional `npm run test:browser` in a local test environment.
-- Eleven public, learner and teacher browser screens/states were checked with local axe-core WCAG 2.1 AA rules; three serious automated findings were corrected (sign-in contrast, sign-in brand and application timeline accessible names). Final automated result: zero findings on those screens. This is not a certification or substitute for manual/assistive-technology testing.
+- Twelve public, learner and teacher browser screens/states were checked with local axe-core WCAG 2.1 AA rules; three serious automated findings were corrected (sign-in contrast, sign-in brand and application timeline accessible names). Final automated result: zero findings on those screens. This is not a certification or substitute for manual/assistive-technology testing.
 - All academic and identity fixtures were isolated from external systems.
+
+Independent publisher-based checks are documented in [official worked score examples](official-score-examples.md). The WSU 2026 ordinary and named Foundation Phase exception cases, UCT 2027 ordinary and Science calculations, and Health Sciences reference arithmetic match their published values. The latter is explicitly not a runtime NBT model. The single-examination limitation for repeated final NSC subjects is now visible in UCT assessments and comparisons.
 
 A separate local scoring comparison covered 1,566 synthetic combinations across all 261 bundled policy profiles, with zero output differences, and 150 independent weighted brute-force cases. A constrained 20-subject/10-selection synthetic workload measured median 92.990 ms before the optimization and 0.019 ms after; the impossible-required-subject case measured 89.508 ms and 0.015 ms. These measurements describe an isolated computation, not production latency or throughput.
 

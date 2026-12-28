@@ -624,6 +624,46 @@ try {
     }),
     1,
   );
+  // Verify the limitation appears in the actual learner UI, not only fixtures.
+  const uct = (
+    await db.list("UNIVERSITIES", {
+      UNIVERSITY_NAME: "University of Cape Town",
+    })
+  )[0];
+  assert.ok(uct);
+  const uctOffering = await db.insert("UNI_QUALIFICATIONS", {
+    UNIVERSITY_ID: uct.UNIVERSITY_ID,
+    QUAL_ID: qual.QUAL_ID,
+    APPLICATION_CLOSING_DATE: "2027-09-30",
+  });
+  await db.insert("security.Policies", {
+    UNI_QUAL_ID: uctOffering.UNI_QUAL_ID,
+    PAYLOAD: JSON.stringify({
+      intake: 2028,
+      status: "pending",
+      source: "https://university.example/test",
+      sourceAcademicYear: 2027,
+      approvalBasis: "application_configuration",
+      calendarBasis: "configured_intake_window",
+      minScore: 20,
+      active: true,
+    }),
+  });
+  await nextPage.goto(url + "/learner/compare.html");
+  await nextPage.locator("#run-compare").waitFor();
+  const nextChoices = nextPage.locator("[data-compare-choice]");
+  await nextChoices.nth(0).selectOption(String(nextOffering.UNI_QUAL_ID));
+  await nextChoices.nth(1).selectOption(String(uctOffering.UNI_QUAL_ID));
+  await nextPage.locator("#compare-exam").selectOption(String(ex.EXAM_TYPE_ID));
+  await nextPage.locator("#run-compare").click();
+  await nextPage
+    .getByText("Varsity Vault cannot combine repeat attempts", { exact: false })
+    .waitFor();
+  assert.match(
+    await nextPage.locator("#comparison-results").innerText(),
+    /UCT's 2027 prospectus/,
+  );
+  await checkAccessibility(nextPage, "Learner repeat-context comparison");
   await nextCtx.close();
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log(

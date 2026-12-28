@@ -70,7 +70,10 @@ import {
   admissionTimeValid,
   matchingStudyModes,
 } from "../shared/scoring/provenance.js";
-import { latestMilestone } from "../shared/scoring/milestones.js";
+import {
+  latestMilestone,
+  academicScopeNotice,
+} from "../shared/scoring/milestones.js";
 import { assessSubjects, curriculum } from "../shared/scoring/subjects.js";
 import { attachSubjectsToResults } from "../shared/scoring/result-records.js";
 import { isRequiredBeforeProvisional } from "../shared/review/documents.js";
@@ -330,8 +333,17 @@ function assessmentFromRecords(rows, o, exam) {
     config.finalMinScore != null
   )
     config.minScore = config.finalMinScore;
+  const result = assessSubjects(rows, o.policy, config);
+  const limitation = academicScopeNotice(o.university);
   return {
-    ...assessSubjects(rows, o.policy, config),
+    ...result,
+    ...(limitation
+      ? {
+          contextNote: [result.contextNote, limitation]
+            .filter(Boolean)
+            .join(" "),
+        }
+      : {}),
     offering: o,
   };
 }

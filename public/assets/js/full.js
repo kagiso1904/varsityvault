@@ -2131,7 +2131,7 @@ async function comparisonPage() {
             return `<article class="comparison-card"><p class="muted">${esc(offered.university)}</p><h3>${esc(offered.qualification)}</h3>
         <p><strong>${esc(a.total ?? "Not calculated")}</strong> ${esc(a.metric)} · minimum ${esc(minimum ?? "not set")}</p>
         ${gap > 0 ? "<p>Score gap: " + esc(gap) + " (" + esc(a.metric) + ")</p>" : ""}
-        <p>${esc(status)}</p><p class="notice">${esc(admissionEvidenceLabel(offered.config, offered.APPLICATION_CLOSING_DATE))}</p>
+        <p>${esc(status)}</p><p class="notice">${esc(admissionEvidenceLabel(offered.config, offered.APPLICATION_CLOSING_DATE))}</p>${a.contextNote ? `<p class="notice">${esc(a.contextNote)}</p>` : ""}
         ${a.issues.length ? "<h4>Requirements to check</h4><ul>" + a.issues.map((issue) => "<li>" + esc(issue) + "</li>").join("") + "</ul>" : ""}
         <h4>Application documents</h4>
         ${a.missingDocuments.length ? "<p>Files still needed:</p><ul>" + a.missingDocuments.map((name) => "<li>" + esc(name) + "</li>").join("") + "</ul>" : ""}
