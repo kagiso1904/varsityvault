@@ -76,6 +76,13 @@ console.log(
         publicDirectory().universities,
         (row) => row.applicationInformationEvidence,
       ),
+      earlierOfficialApplicationGuides: publicDirectory()
+        .universities.filter((u) => u.earlierApplicationGuide)
+        .map((u) => ({
+          university: u.name,
+          year: u.earlierApplicationGuide.year,
+          scope: u.earlierApplicationGuide.scope,
+        })),
       publicReferences: publicReferences.length,
       publicReferenceEntryRoutes: counts(
         publicReferences,

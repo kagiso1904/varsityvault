@@ -13,8 +13,8 @@ changes in this integration.
 The public finder is a genuine planning service: anyone can explore 26
 university profiles, search 263 non-exhaustive programme references, filter by
 province/institution and school-leaver versus tertiary progression, compare
-three shortlisted references, download a generic checklist and open official
-university sites. It collects no student information. The public-only static
+three shortlisted references, open shareable exact programme references,
+download a generic checklist and open official university sites. It collects no student information. The public-only static
 build uses the same sources, without a login, database, uploads, test records,
 or an external applications API. It is the most practical first release
 option until the private workspace has approval and durable hosting.
@@ -34,8 +34,9 @@ references, 20 project-configured references and three separately checked WSU
 programme-page references. 233 have linked earlier or official programme
 sources. All 26 university profiles have official homepage links; additional
 application-information evidence is 22 directly retrieved official pages,
-two indexed official pages, UJ's homepage Apply link, and UP's website-only
-fallback. These are reference links, not verified 2028 opening dates.
+two indexed official pages, UJ's homepage Apply link, and UP's current-portal
+website fallback plus a separately retrieved official 2026 EBIT faculty
+guide. These are reference links, not verified 2028 opening dates.
 
 The private NSC policy inventory contains 261 configured profiles (260
 mandatory and one optional), 251 with 2027 source year and ten with unknown
@@ -54,8 +55,8 @@ inventing criteria or dates.
 | --- | --- |
 | Tests | 41/41 with a fresh isolated PostgreSQL 17.12 `_test` database; all synthetic records local only. |
 | Full local browser | Guest discovery, mobile journey, learner comparison, private drafts, exact already-applied readiness beyond tracker page one, teacher guidance, evidence boundaries, staff source review and an explicitly confirmed internal application covered. |
-| Static local browser | Search, source labels, narrow-screen shortlist and downloadable public checklist; no API calls, real account or external network data requests. |
-| Accessibility | Twenty full-app states and three static states, strict local axe-core WCAG 2.1 AA checks, zero reported findings. Viewport-fit assertions, keyboard/focus checks and representative screenshots supplement automation; not a WCAG certification. |
+| Static local browser | Search, source labels, narrow-screen shortlist, exact shared-reference links, malformed link recovery and downloadable public checklist; no API calls, real account or external network data requests. |
+| Accessibility | Twenty-one full-app states and four static states, strict local axe-core WCAG 2.1 AA checks, zero reported findings. Viewport-fit assertions, keyboard/focus checks and representative screenshots supplement automation; not a WCAG certification. |
 | Dependency advisory | `npm audit --omit=dev --json` returned zero reported vulnerabilities across the 80 reported production dependencies on 28 December 2026. Not a penetration test or future guarantee. |
 | No demos | Archived former browser-only demo assets outside public path; old requests return 404. Sample import refuses production and requires a dedicated `_test` or `_sample` database. |
 | Source/DB safety | No schema, migrations, hosting plan or production settings changes; no live DB inspected. |
@@ -67,7 +68,7 @@ programme and 2028 status in the same read-only requirements snapshot, with
 foreign-learner and beyond-page-one regression checks; the established server
 write guard remains the ultimate duplicate check. The sign-in page now hides
 unavailable registration tabs and offers the genuine public finder instead of
-an empty choice; running a comparison moves focus to its result heading.
+an empty choice; running a comparison moves focus to its result heading. The public directory now supports exact shareable reference links without exposing personal searches or marks in the URL. The future-upload pre-buffer gate also uses the same minimal account lookup as ordinary session authorization; an ambiguous account fails before a body is accepted.
 
 ## Recommended release order
 

@@ -135,30 +135,41 @@ test("isolated future-upload gates authorize before buffering, metadata before f
       body,
     });
   // Send only a large declared length, not a file. Unauthorized request must answer without waiting for body.
-  const earlyStatus = await new Promise((resolve, reject) => {
-    const req = httpRequest(
-      base + "/api/documents",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/pdf",
-          "content-length": MAX_UPLOAD_BYTES + 1,
+  const earlyUploadStatus = (account) =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest(
+        base + "/api/documents",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/pdf",
+            "content-length": MAX_UPLOAD_BYTES + 1,
+            ...(account
+              ? { cookie: account.cookie, "x-csrf-token": "test" }
+              : {}),
+          },
         },
-      },
-      (res) => {
-        const status = res.statusCode;
-        res.resume();
-        req.destroy();
-        resolve(status);
-      },
-    );
-    req.on("error", reject);
-    req.setTimeout(2000, () =>
-      req.destroy(new Error("Unauthorized upload waited for body")),
-    );
-    req.flushHeaders();
-  });
-  assert.equal(earlyStatus, 401);
+        (res) => {
+          const status = res.statusCode;
+          res.resume();
+          req.destroy();
+          resolve(status);
+        },
+      );
+      req.on("error", reject);
+      req.setTimeout(2000, () =>
+        req.destroy(new Error("Unauthorized upload waited for body")),
+      );
+      req.flushHeaders();
+    });
+  assert.equal(await earlyUploadStatus(), 401);
+  // A failed/ambiguous account projection must fail before a large body is
+  // read, just as it does for ordinary session authorization.
+  const originalAccountAccess = db.accountAccess.bind(db);
+  db.accountAccess = async (id) =>
+    id === other.id ? null : originalAccountAccess(id);
+  assert.equal(await earlyUploadStatus(other), 401);
+  db.accountAccess = originalAccountAccess;
   assert.equal(
     (await upload("/api/documents", teacher, pdf, "application/pdf")).status,
     403,

@@ -309,6 +309,19 @@ try {
     await gpage.locator(".directory-card").innerText(),
     /no NSC APS/,
   );
+  await gpage
+    .locator(".directory-card")
+    .getByRole("link", { name: "Open shareable reference", exact: false })
+    .click();
+  await gpage
+    .getByText("Viewing one shareable public reference", { exact: false })
+    .waitFor();
+  assert.equal(await gpage.locator(".directory-card").count(), 1);
+  assert.equal(
+    await gpage.evaluate(() => location.hash),
+    "#programme=wsu%7CW60020",
+  );
+  await checkAccessibility(gpage, "Public shared exact programme");
   await gpage.locator(".directory-card button[data-shortlist-key]").click();
   assert.equal(await gpage.locator(".directory-plan-card").count(), 1);
   await checkAccessibility(gpage, "Public progression reference and shortlist");

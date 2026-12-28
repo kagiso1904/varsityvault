@@ -846,9 +846,10 @@ export function fullApi(
           )[0];
           if (!session || session.EXPIRES <= now())
             throw bad("Please sign in.", 401);
-          const account = (
-            await db.list("security.Accounts", { PERSON_ID: session.PERSON_ID })
-          )[0];
+          // Make the pre-buffer gate use the same fail-closed, minimal account
+          // projection as ordinary request authorization. No password hash or
+          // arbitrary first legacy account row is required.
+          const account = await db.accountAccess(session.PERSON_ID);
           if (!account || account.DISABLED) throw bad("Please sign in.", 401);
           const u = await userContext(db, session.PERSON_ID);
           if (!u) throw bad("Please sign in.", 401);

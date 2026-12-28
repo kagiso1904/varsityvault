@@ -96,6 +96,18 @@ export function publicDirectory() {
       throw new Error(
         "Official application information URL not confirmed: " + entry.name,
       );
+    const guide = applicationRecord.earlierApplicationGuide;
+    const guideUrl = guide ? officialSource(guide.url, entry.host) : null;
+    if (
+      guide &&
+      (!guideUrl ||
+        !Number.isInteger(guide.year) ||
+        guide.year >= 2028 ||
+        !guide.scope)
+    )
+      throw new Error(
+        "Invalid earlier official application guide: " + entry.name,
+      );
     return {
       id: policy?.id || entry.host,
       shortName: policy?.short || "",
@@ -111,6 +123,15 @@ export function publicDirectory() {
       applicationInformation,
       applicationInformationEvidence: applicationRecord.evidence,
       applicationInformationChecked: applicationRecord.checked,
+      ...(guide
+        ? {
+            earlierApplicationGuide: {
+              url: guideUrl,
+              year: guide.year,
+              scope: guide.scope,
+            },
+          }
+        : {}),
     };
   });
   return { intake: 2028, count: universities.length, universities };

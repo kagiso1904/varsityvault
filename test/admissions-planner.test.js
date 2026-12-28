@@ -778,6 +778,18 @@ test("public catalogue uses 26 bundled university profiles, 260 bundled and 3 in
       .applicationInformation,
     null,
   );
+  const pretoria = directory.universities.find(
+    (u) => u.name === "University of Pretoria",
+  );
+  assert.equal(pretoria.earlierApplicationGuide.year, 2026);
+  assert.match(
+    pretoria.earlierApplicationGuide.url,
+    /^https:\/\/www\.up\.ac\.za\/.*\.pdf#page=4$/,
+  );
+  assert.match(
+    pretoria.earlierApplicationGuide.scope,
+    /Engineering, Built Environment and Information Technology/,
+  );
   assert.match(
     directory.universities.find((u) => u.name === "Stellenbosch University")
       .applicationInformation,
@@ -792,6 +804,14 @@ test("public catalogue uses 26 bundled university profiles, 260 bundled and 3 in
   assert.equal(programmes.count, 263);
   assert.equal(programmes.bundledCount, 260);
   assert.equal(programmes.reviewedSourceCount, 3);
+  assert.equal(
+    new Set(
+      programmes.references.map(
+        (r) => r.universityId + "|" + (r.programmeCode || r.qualification),
+      ),
+    ).size,
+    programmes.references.length,
+  );
   const advanced = programmes.references.find(
     (r) => r.programmeCode === "W60020",
   );

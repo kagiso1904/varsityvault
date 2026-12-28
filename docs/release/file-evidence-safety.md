@@ -58,3 +58,5 @@ retention/deletion, lawful access, incident response and the responsible
 support contact. Legacy stored files may need review; no existing
 production verification status or file was changed by this work.
 The relational ERD is unchanged.
+
+Final pass: pre-buffer account authorization now uses the same minimal, exact account projection as the ordinary authenticated request (no password hash or arbitrary first account row). An isolated test rejects an unavailable/ambiguous account projection before reading an oversized declared request body; registration and production upload settings remain unchanged.

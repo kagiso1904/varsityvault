@@ -11,7 +11,8 @@ const modes = [...document.querySelectorAll('input[name="directory-mode"]')];
 let universities = [],
   references = [],
   limit = 12,
-  requestVersion = 0;
+  requestVersion = 0,
+  sharedReferenceKey = null;
 const shortlist = new Map();
 const norm = (value) =>
   String(value ?? "")
@@ -82,6 +83,7 @@ function createUniversityCard(u) {
   const button = element("button", "View programme references", "secondary");
   button.type = "button";
   button.addEventListener("click", () => {
+    clearSharedReference();
     modes.find((mode) => mode.value === "programmes").checked = true;
     university.value = u.id;
     query.value = "";
@@ -98,6 +100,39 @@ function createUniversityCard(u) {
 }
 function referenceKey(ref) {
   return ref.universityId + "|" + (ref.programmeCode || ref.qualification);
+}
+function referenceHref(ref) {
+  // Only public catalogue reference identifiers enter the fragment. Search
+  // text, academic marks, account IDs and other personal data never do.
+  return (
+    "/universities.html#programme=" + encodeURIComponent(referenceKey(ref))
+  );
+}
+function clearSharedReference() {
+  sharedReferenceKey = null;
+  if (location.hash.startsWith("#programme="))
+    history.replaceState(null, "", location.pathname + location.search);
+}
+function readSharedReference() {
+  const hash = location.hash;
+  sharedReferenceKey = null;
+  if (!hash.startsWith("#programme=")) return;
+  let key;
+  try {
+    key = decodeURIComponent(hash.slice("#programme=".length));
+  } catch {
+    return;
+  }
+  // Unknown, malformed or retired references do not become catalogue entries.
+  const match = references.find((ref) => referenceKey(ref) === key);
+  if (!match) return;
+  sharedReferenceKey = key;
+  modes.find((mode) => mode.value === "programmes").checked = true;
+  university.value = match.universityId;
+  query.value = "";
+  province.value = "";
+  route.value = "";
+  limit = 12;
 }
 function evidenceText(ref) {
   if (ref.referenceBasis === "official_programme_page")
@@ -151,6 +186,24 @@ function appendUniversityLinks(actions, u, alreadyLinked = null) {
   const site = safeLink("Official university website", u.website);
   if (site && site.href !== application?.href && site.href !== alreadyLinked)
     actions.append(site);
+  const guide = u.earlierApplicationGuide;
+  if (guide) {
+    const olderGuide = safeLink(
+      "Earlier official " + guide.year + " application guide (PDF)",
+      guide.url,
+    );
+    if (olderGuide) {
+      actions.append(
+        olderGuide,
+        element(
+          "p",
+          guide.scope +
+            ". Earlier reference only; verify the current application process and dates with the university.",
+          "directory-note",
+        ),
+      );
+    }
+  }
   if (evidence === "official_page_unconfirmed")
     actions.append(
       element(
@@ -178,6 +231,13 @@ function sourceActions(ref, u) {
   );
   if (source) actions.append(source);
   appendUniversityLinks(actions, u, source?.href);
+  const share = element("a", "Open shareable reference", "directory-link");
+  share.href = referenceHref(ref);
+  share.setAttribute(
+    "aria-label",
+    "Open shareable reference — " + ref.qualification,
+  );
+  actions.append(share);
   return actions;
 }
 function setShortlistButton(button, ref) {
@@ -300,6 +360,10 @@ function downloadShortlist() {
       evidenceText(ref),
       ...programmeFacts(ref).map(([name, value]) => name + ": " + value),
     );
+    lines.push(
+      "Varsity Vault public reference: " +
+        new URL(referenceHref(ref), location.origin).href,
+    );
     if (ref.source) lines.push("Programme source: " + ref.source);
     if (u.applicationInformation)
       lines.push(
@@ -314,6 +378,14 @@ function downloadShortlist() {
           u.applicationInformationChecked +
           ")",
       );
+    if (u.earlierApplicationGuide) {
+      const guide = u.earlierApplicationGuide;
+      lines.push(
+        "Earlier official application guide (" + guide.year + "): " + guide.url,
+        guide.scope +
+          ". Verify the current instructions and dates; this guide is not the current portal.",
+      );
+    }
     if (u.website) lines.push("Official university: " + u.website);
     lines.push(
       "[ ] Confirm current intake, entry conditions and application deadline.",
@@ -355,6 +427,7 @@ function render() {
           const u = universityMap.get(ref.universityId);
           return (
             u &&
+            (!sharedReferenceKey || referenceKey(ref) === sharedReferenceKey) &&
             matchesProvince(u) &&
             (!university.value || university.value === u.id) &&
             (!route.value || route.value === ref.entryRoute) &&
@@ -385,6 +458,11 @@ function render() {
           : createProgrammeCard(item, universityMap.get(item.universityId)),
       ),
   );
+  const sharedHint = byId("directory-shared-notice");
+  sharedHint.hidden = !location.hash.startsWith("#programme=");
+  sharedHint.textContent = sharedReferenceKey
+    ? "Viewing one shareable public reference. Copy the address from your browser to share it, or clear filters to browse all programmes."
+    : "This shared reference is no longer available. Browse the current catalogue or clear filters.";
   status.textContent = rows.length
     ? "Showing " +
       Math.min(limit, rows.length) +
@@ -438,6 +516,7 @@ async function load() {
       ...universities.map((u) => option(u.id, u.name)),
     );
     limit = 12;
+    readSharedReference();
     render();
     window.lucide?.createIcons();
   } catch {
@@ -449,6 +528,7 @@ async function load() {
   }
 }
 function changed() {
+  clearSharedReference();
   limit = 12;
   render();
 }
@@ -478,6 +558,10 @@ more.addEventListener("click", () => {
   render();
 });
 retry.addEventListener("click", load);
+window.addEventListener("hashchange", () => {
+  readSharedReference();
+  render();
+});
 byId("directory-plan-clear").addEventListener("click", () => {
   shortlist.clear();
   renderShortlist();

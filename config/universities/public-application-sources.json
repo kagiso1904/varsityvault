@@ -105,7 +105,12 @@
     "university": "University of Pretoria",
     "applicationInformation": null,
     "evidence": "official_page_unconfirmed",
-    "checked": "2026-12-28"
+    "checked": "2026-12-28",
+    "earlierApplicationGuide": {
+      "url": "https://www.up.ac.za/media/shared/368/Faculty%20Brochures/2026/up_fb-ebit-2026.zp260332.pdf#page=4",
+      "year": 2026,
+      "scope": "Engineering, Built Environment and Information Technology faculty undergraduate application process"
+    }
   },
   {
     "university": "University of South Africa",

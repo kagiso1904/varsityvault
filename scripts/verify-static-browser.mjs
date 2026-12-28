@@ -83,6 +83,28 @@ try {
     .locator('.landing-hero-actions a[href="/universities.html"]')
     .click();
   await page.locator(".directory-card").nth(11).waitFor();
+  await page.locator("#directory-query").fill("University of Pretoria");
+  // Other universities can have Pretoria campuses; select the exact name.
+  const pretoriaCard = page
+    .locator(".directory-card")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "University of Pretoria",
+        exact: true,
+      }),
+    });
+  assert.equal(await pretoriaCard.count(), 1);
+  const olderGuide = pretoriaCard.getByRole("link", {
+    name: "Earlier official 2026 application guide (PDF)",
+  });
+  assert.match(
+    await olderGuide.getAttribute("href"),
+    /^https:\/\/www\.up\.ac\.za\/.*\.pdf#page=4$/,
+  );
+  assert.match(
+    await pretoriaCard.innerText(),
+    /Earlier reference only; verify the current application process/,
+  );
   await page.locator("#directory-query").fill("WSU");
   assert.equal(await page.locator(".directory-card").count(), 1);
   const applyLink = page.locator(".directory-card").getByRole("link", {
@@ -98,8 +120,26 @@ try {
   assert.equal(await page.locator(".directory-card").count(), 1);
   assert.match(await page.locator(".directory-card").innerText(), /W60020/);
   assert.match(await page.locator(".directory-card").innerText(), /no NSC APS/);
+  const referenceLink = page
+    .locator(".directory-card")
+    .getByRole("link", { name: "Open shareable reference", exact: false });
+  const sharedHref = await referenceLink.getAttribute("href");
+  assert.equal(sharedHref, "/universities.html#programme=wsu%7CW60020");
+  await referenceLink.click();
+  await page
+    .getByText("Viewing one shareable public reference", { exact: false })
+    .waitFor();
+  assert.equal(await page.locator(".directory-card").count(), 1);
+  await page.reload(); // independently open the same URL, without a shortlist or browser state
+  await page
+    .getByText("Viewing one shareable public reference", { exact: false })
+    .waitFor();
+  assert.equal(await page.locator(".directory-card").count(), 1);
+  assert.match(await page.locator(".directory-card").innerText(), /W60020/);
+  await axe("Public-only shared programme reference");
   await page.locator(".directory-card button[data-shortlist-key]").click();
   await page.locator("#directory-route").selectOption("school_leaver");
+  assert.equal(await page.evaluate(() => location.hash), "");
   await page.locator("#directory-query").fill("ict app dev");
   assert.equal(await page.locator(".directory-card").count(), 2);
   await page
@@ -141,6 +181,10 @@ try {
     assert.match(contents, new RegExp(code));
   assert.match(contents, /Not an admission result or submission/);
   assert.match(contents, /Tertiary progression/);
+  assert.match(
+    contents,
+    /Varsity Vault public reference: http:\/\/127\.0\.0\.1:\d+\/universities\.html#programme=wsu%7CW60020/,
+  );
   assert.match(contents, /waltersisulu\.ac\.za/);
   assert.match(
     contents,
@@ -152,6 +196,20 @@ try {
   );
   await page.locator("#directory-plan-clear").click();
   assert.equal(await page.locator(".directory-plan-card").count(), 0);
+  await page.goto(url + "/universities.html#programme=%E0%A4%A");
+  await page
+    .getByText("This shared reference is no longer available", { exact: false })
+    .waitFor();
+  assert.doesNotMatch(
+    await page.locator("#directory-shared-notice").innerText(),
+    /%E0/,
+  );
+  await page.locator("#directory-clear").click();
+  assert.equal(await page.evaluate(() => location.hash), "");
+  assert.equal(
+    await page.locator("#directory-shared-notice").isVisible(),
+    false,
+  );
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByText("Help")
@@ -178,7 +236,7 @@ try {
   assert.equal(await page.locator('a[href="/login.html"]').count(), 0);
   await ctx.close();
   console.log(
-    "PASS database-independent static finder: actual public records, 3 programme shortlist, no account/backend/network data, mobile layout and download",
+    "PASS database-independent static finder: actual public records, shareable public references, 3 programme shortlist, no account/backend/network data, mobile layout and download",
   );
 } finally {
   await browser?.close();
