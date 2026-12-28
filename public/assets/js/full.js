@@ -122,6 +122,7 @@ const nav = {
     ["subjects", "Subjects", "book-open"],
     ["universities", "Universities", "building-2"],
     ["requirements", "Requirements", "list-checks"],
+    ["compare", "Compare programmes", "layers"],
     ["applications", "My Applications", "send"],
     ["documents", "Documents", "folder-open"],
     ["prospectuses", "Prospectuses", "book-open"],
@@ -160,7 +161,13 @@ const navigationGroups = {
     ["My academic record", ["results", "subjects", "documents"]],
     [
       "University applications",
-      ["universities", "requirements", "applications", "prospectuses"],
+      [
+        "universities",
+        "requirements",
+        "compare",
+        "applications",
+        "prospectuses",
+      ],
     ],
   ],
   teacher: [
@@ -1819,13 +1826,177 @@ async function universityProfile() {
         ],
         programmes.map(
           (o) =>
-            `<tr><th>${esc(o.qualification)}</th><td>${esc(o.program || "See programme information")}</td><td>${o.config.minScore == null ? "Not published" : esc(o.config.minScore) + " " + esc(o.config.scoring?.label || "APS")}</td><td>${esc(subjectRequirementSummary(o))}</td><td>${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}<br/><small>${esc(admissionEvidenceLabel(o.config, o.APPLICATION_CLOSING_DATE))}</small></td><td>${link("/learner/requirements.html?offeringId=" + encodeURIComponent(o.UNI_QUAL_ID), "View requirements")}</td></tr>`,
+            `<tr><th>${esc(o.qualification)}</th><td>${esc(o.program || "See programme information")}</td><td>${o.config.minScore == null ? "Not published" : esc(o.config.minScore) + " " + esc(o.config.scoring?.label || "APS")}</td><td>${esc(subjectRequirementSummary(o))}</td><td>${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}<br/><small>${esc(admissionEvidenceLabel(o.config, o.APPLICATION_CLOSING_DATE))}</small></td><td>${link("/learner/requirements.html?offeringId=" + encodeURIComponent(o.UNI_QUAL_ID), "View requirements")}<br/>${link("/learner/compare.html?offeringId=" + encodeURIComponent(o.UNI_QUAL_ID), "Compare programme")}</td></tr>`,
         ),
       )}
     </section>`,
   );
 }
 
+async function comparisonPage() {
+  offerings = (await request("/api/offerings")).offerings;
+  show(
+    title(
+      "Compare university programmes",
+      "Use one saved examination milestone to compare up to three qualifications. Check the official source before relying on a result.",
+    ),
+  );
+  // Compare programmes without creating an application or persisting marks.
+  const planner = document.createElement("section");
+  planner.className = "panel";
+  const sortedOfferings = [...offerings].sort((a, b) =>
+    (a.university + " — " + a.qualification).localeCompare(
+      b.university + " — " + b.qualification,
+      "en-ZA",
+    ),
+  );
+  const options = (query = "", selected = "") =>
+    '<option value="">Choose a programme</option>' +
+    sortedOfferings
+      .filter(
+        (o) =>
+          String(o.UNI_QUAL_ID) === selected ||
+          (o.university + " " + o.qualification + " " + o.program)
+            .toLocaleLowerCase("en-ZA")
+            .includes(query),
+      )
+      .map(
+        (o) =>
+          `<option value="${esc(o.UNI_QUAL_ID)}" ${String(o.UNI_QUAL_ID) === selected ? "selected" : ""}>${esc(o.university + " — " + o.qualification)}</option>`,
+      )
+      .join("");
+  planner.innerHTML = `<div class="panel-heading-row"><div><span class="section-kicker">Planning workspace</span><h2>Compare up to three programmes</h2></div></div>
+    <p>Compare your saved marks from one examination milestone, check sources and prepare your next step. This comparison does not submit an application or guarantee admission.</p>
+    <label>Search programme, university or study area<input type="search" id="compare-search" placeholder="E.g. application development" autocomplete="off"></label>
+    <p id="compare-match-count" role="status" class="muted">${sortedOfferings.length} programmes</p>
+    <div class="fields"><label>Examination milestone<select id="compare-exam">${select(catalog.examTypes, "EXAM_TYPE_ID", "EXAM_TYPE_NAME")}</select></label>
+    ${[1, 2, 3].map((i) => `<label>Programme ${i}<select data-compare-choice aria-describedby="compare-selected-${i}">${options()}</select><small id="compare-selected-${i}" class="muted selected-programme"></small></label>`).join("")}</div>
+    <div class="actions"><button id="run-compare" type="button">Compare saved results</button><button id="clear-compare" type="button" class="secondary">Clear choices</button></div>
+    <div id="comparison-results" aria-live="polite"></div>`;
+  main.insertBefore(planner, document.querySelector("#feedback"));
+  const compareResult = planner.querySelector("#comparison-results");
+  const choices = [...planner.querySelectorAll("[data-compare-choice]")];
+  const compareSearch = planner.querySelector("#compare-search");
+  const params = new URLSearchParams(location.search);
+  const requested = params.get("offeringId");
+  if (sortedOfferings.some((o) => String(o.UNI_QUAL_ID) === requested))
+    choices[0].value = requested;
+  const preferredExam = params.get("examTypeId") || rememberedExam();
+  if (catalog.examTypes.some((e) => String(e.EXAM_TYPE_ID) === preferredExam))
+    planner.querySelector("#compare-exam").value = preferredExam;
+  function showSelectedProgrammes() {
+    choices.forEach((choice, index) => {
+      const o = sortedOfferings.find(
+        (x) => String(x.UNI_QUAL_ID) === choice.value,
+      );
+      planner.querySelector("#compare-selected-" + (index + 1)).textContent = o
+        ? o.university + " — " + o.qualification
+        : "";
+    });
+  }
+  showSelectedProgrammes();
+  let compareGeneration = 0;
+  const invalidateComparison = () => {
+    showSelectedProgrammes();
+    compareGeneration++;
+    compareResult.textContent = "Selection changed. Run the comparison again.";
+  };
+  compareSearch.addEventListener("input", () => {
+    const query = compareSearch.value.toLocaleLowerCase("en-ZA").trim();
+    choices.forEach((control) => {
+      control.innerHTML = options(query, control.value);
+    });
+    const count = sortedOfferings.filter((o) =>
+      (o.university + " " + o.qualification + " " + o.program)
+        .toLocaleLowerCase("en-ZA")
+        .includes(query),
+    ).length;
+    planner.querySelector("#compare-match-count").textContent =
+      count +
+      " matching programmes (your selected programmes remain available)";
+  });
+  planner
+    .querySelectorAll("select")
+    .forEach((control) =>
+      control.addEventListener("change", invalidateComparison),
+    );
+  planner.querySelector("#clear-compare").addEventListener("click", () => {
+    compareSearch.value = "";
+    choices.forEach((control) => {
+      control.innerHTML = options();
+    });
+    planner.querySelector("#compare-match-count").textContent =
+      sortedOfferings.length + " programmes";
+    showSelectedProgrammes();
+    compareGeneration++;
+    compareResult.textContent = "Choices cleared.";
+  });
+  planner.querySelector("#run-compare").addEventListener(
+    "click",
+    guard(async () => {
+      const revision = ++compareGeneration;
+      const examTypeId = planner.querySelector("#compare-exam").value;
+      const selections = choices.map((choice) => choice.value).filter(Boolean);
+      if (
+        selections.length < 2 ||
+        new Set(selections).size !== selections.length
+      ) {
+        compareResult.textContent = "Select at least two different programmes.";
+        return;
+      }
+      compareResult.textContent = "Comparing saved results…";
+      let response;
+      try {
+        response = await request(
+          "/api/offerings/compare?" +
+            new URLSearchParams({
+              examTypeId,
+              offeringIds: selections.join(","),
+            }),
+        );
+      } catch (error) {
+        if (revision === compareGeneration)
+          compareResult.textContent =
+            error.message || "Could not compare these programmes. Try again.";
+        return;
+      }
+      if (revision !== compareGeneration) return;
+      compareResult.innerHTML =
+        `<p class="muted"><strong>${esc(response.exam)}</strong> · ${esc(response.resultStatus)}. Each score follows that programme’s own calculation scale.</p><div class="comparison-grid">` +
+        response.comparisons
+          .map((a) => {
+            const offered = a.offering;
+            const source = safeHttps(offered.config.source);
+            const status = a.planningOutcome
+              ? a.planningOutcome === "meets_configured_minimum"
+                ? "Meets configured planning minimum"
+                : "Below configured planning minimum"
+              : a.status;
+            const minimum = a.requiredScore ?? offered.config.minScore;
+            const gap =
+              a.total != null && Number.isFinite(minimum)
+                ? Math.max(0, Math.round((minimum - a.total) * 100) / 100)
+                : null;
+            return `<article class="comparison-card"><p class="muted">${esc(offered.university)}</p><h3>${esc(offered.qualification)}</h3>
+        <p><strong>${esc(a.total ?? "Not calculated")}</strong> ${esc(a.metric)} · minimum ${esc(minimum ?? "not set")}</p>
+        ${gap > 0 ? "<p>Score gap: " + esc(gap) + " (" + esc(a.metric) + ")</p>" : ""}
+        <p>${esc(status)}</p><p class="notice">${esc(admissionEvidenceLabel(offered.config, offered.APPLICATION_CLOSING_DATE))}</p>
+        ${a.issues.length ? "<h4>Requirements to check</h4><ul>" + a.issues.map((issue) => "<li>" + esc(issue) + "</li>").join("") + "</ul>" : ""}
+        <h4>Application documents</h4>
+        ${a.missingDocuments.length ? "<p>Files still needed:</p><ul>" + a.missingDocuments.map((name) => "<li>" + esc(name) + "</li>").join("") + "</ul>" : ""}
+        ${a.unverifiedDocuments.length ? "<p>Uploaded, awaiting verification:</p><ul>" + a.unverifiedDocuments.map((name) => "<li>" + esc(name) + "</li>").join("") + "</ul>" : ""}
+        ${!a.missingDocuments.length && !a.unverifiedDocuments.length ? "<p>All configured initial files are recorded as verified. Confirm any additional university requirements.</p>" : ""}
+        <p><strong>Closing / planning date:</strong> ${esc(qualificationDate(offered.APPLICATION_CLOSING_DATE))}</p>
+        <div class="actions">${source ? '<a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Linked university source</a>' : ""}
+        ${link("/learner/requirements.html?offeringId=" + encodeURIComponent(offered.UNI_QUAL_ID) + "&examTypeId=" + encodeURIComponent(examTypeId), "Review programme")}</div></article>`;
+          })
+          .join("") +
+        "</div>";
+      icons();
+    }),
+  );
+  icons();
+}
 async function requirements() {
   offerings = (await request("/api/offerings")).offerings;
   let learnerDocuments = [],
@@ -1880,83 +2051,10 @@ async function requirements() {
         </section>
       `,
   );
-  // A lightweight application planner inspired by Path Finder's application
-  // drafts. No record is created, no local marks are persisted or transferred.
-  const planner = document.createElement("section");
-  planner.className = "panel";
-  planner.innerHTML = `<div class="panel-heading-row"><div><span class="section-kicker">Planning workspace</span><h2>Compare up to three programmes</h2></div></div>
-    <p>Compare your saved marks from one examination milestone, check the official source and prepare your next step. This comparison does not submit an application or guarantee admission.</p>
-    <div class="fields"><label>Examination milestone<select id="compare-exam">${select(catalog.examTypes, "EXAM_TYPE_ID", "EXAM_TYPE_NAME")}</select></label>
-    ${[1, 2, 3].map((i) => `<label>Programme ${i}<select data-compare-choice><option value="">Choose a programme</option>${offerings.map((o) => `<option value="${esc(o.UNI_QUAL_ID)}">${esc(o.university + " — " + o.qualification)}</option>`).join("")}</select></label>`).join("")}</div>
-    <div class="actions"><button id="run-compare" type="button">Compare selected programmes</button></div>
-    <div id="comparison-results" aria-live="polite"></div>`;
-  main.insertBefore(planner, document.querySelector("#feedback"));
-  const compareResult = planner.querySelector("#comparison-results");
-  let compareGeneration = 0;
-  planner.querySelectorAll("select").forEach((control) =>
-    control.addEventListener("change", () => {
-      compareGeneration++;
-      compareResult.textContent =
-        "Selection changed. Run the comparison again.";
-    }),
-  );
-  planner.querySelector("#run-compare").addEventListener(
-    "click",
-    guard(async () => {
-      const revision = ++compareGeneration;
-      const examTypeId = planner.querySelector("#compare-exam").value;
-      const selections = [...planner.querySelectorAll("[data-compare-choice]")]
-        .map((choice) => choice.value)
-        .filter(Boolean);
-      if (
-        selections.length < 2 ||
-        new Set(selections).size !== selections.length
-      ) {
-        compareResult.textContent = "Select at least two different programmes.";
-        return;
-      }
-      compareResult.textContent = "Comparing saved results…";
-      const assessments = await Promise.allSettled(
-        selections.map((value) =>
-          request(
-            "/api/offerings/" +
-              encodeURIComponent(value) +
-              "/requirements?examTypeId=" +
-              encodeURIComponent(examTypeId),
-          ),
-        ),
-      );
-      if (revision !== compareGeneration) return;
-      compareResult.innerHTML =
-        '<div class="comparison-grid">' +
-        assessments
-          .map((response, i) => {
-            const o = offerings.find(
-              (item) => String(item.UNI_QUAL_ID) === selections[i],
-            );
-            if (response.status !== "fulfilled")
-              return `<article class="comparison-card"><h3>${esc(o?.qualification)}</h3><p>Assessment unavailable. Try again.</p></article>`;
-            const a = response.value;
-            const offered = a.offering || o;
-            const source = safeHttps(offered.config.source);
-            const status = a.planningOutcome
-              ? a.planningOutcome === "meets_configured_minimum"
-                ? "Meets configured planning minimum"
-                : "Below configured planning minimum"
-              : a.status;
-            return `<article class="comparison-card"><p class="muted">${esc(offered.university)}</p><h3>${esc(offered.qualification)}</h3>
-        <p><strong>${esc(a.total ?? "Not calculated")}</strong> ${esc(a.metric)} · minimum ${esc(a.requiredScore ?? offered.config.minScore ?? "not set")}</p>
-        <p>${esc(status)}</p><p class="notice">${esc(admissionEvidenceLabel(offered.config, offered.APPLICATION_CLOSING_DATE))}</p>
-        ${a.issues.length ? "<ul>" + a.issues.map((issue) => "<li>" + esc(issue) + "</li>").join("") + "</ul>" : ""}
-        <p><strong>Closing / planning date:</strong> ${esc(qualificationDate(offered.APPLICATION_CLOSING_DATE))}</p>
-        <div class="actions">${source ? '<a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Official source</a>' : ""}
-        ${link("/learner/requirements.html?offeringId=" + encodeURIComponent(offered.UNI_QUAL_ID) + "&examTypeId=" + encodeURIComponent(examTypeId), "Review programme")}</div></article>`;
-          })
-          .join("") +
-        "</div>";
-      icons();
-    }),
-  );
+  const compareLink = document.createElement("section");
+  compareLink.className = "panel comparison-intro";
+  compareLink.innerHTML = `<div><span class="section-kicker">Still deciding?</span><h2>Compare programmes side by side</h2><p>See score gaps, document checklists and source status before choosing your programme.</p></div><a class="button-link" href="/learner/compare.html">Open comparison planner</a>`;
+  main.insertBefore(compareLink, document.querySelector("#feedback"));
   let wizardStep = 1;
   function setWizardStep(step) {
     wizardStep = step;
@@ -2301,9 +2399,8 @@ async function requirements() {
                         : /* HTML */ `
                             <p class="muted">
                               Complete the checklist above before submitting.
-                              Applications are assessed using the published
-                              admission requirements and your Grade 11 Final
-                              results.
+                              Applications are assessed against staff-reviewed
+                              requirements and your Grade 11 Final results.
                             </p>
                             <div class="actions">
                               <a
@@ -5546,36 +5643,49 @@ export async function startFullApp() {
     true,
   );
   const toggle = document.querySelector("#sidebar-toggle");
+  const sidebar = document.querySelector(".sidebar");
+  const mobileViewport = window.matchMedia("(max-width: 700px)");
+  function syncNavigation() {
+    const expanded = mobileViewport.matches
+      ? document.body.classList.contains("nav-open")
+      : !document.body.classList.contains("nav-collapsed");
+    toggle?.setAttribute("aria-expanded", String(expanded));
+    if (sidebar) sidebar.inert = !expanded;
+  }
+  function closeMobileNavigation(restoreFocus = false) {
+    if (
+      !mobileViewport.matches ||
+      !document.body.classList.contains("nav-open")
+    )
+      return;
+    document.body.classList.remove("nav-open");
+    syncNavigation();
+    if (restoreFocus) toggle?.focus();
+  }
+  syncNavigation();
+  mobileViewport.addEventListener("change", () => {
+    document.body.classList.remove("nav-open", "nav-collapsed");
+    syncNavigation();
+  });
   toggle?.addEventListener("click", () => {
-    const mobile = window.matchMedia("(max-width: 700px)").matches;
+    const mobile = mobileViewport.matches;
     const state = document.body.classList.toggle(
       mobile ? "nav-open" : "nav-collapsed",
     );
-    toggle.setAttribute("aria-expanded", String(mobile ? state : !state));
+    syncNavigation();
+    if (mobile && state)
+      document
+        .querySelector("#navigation a[aria-current=page], #navigation a")
+        ?.focus();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      document.body.classList.remove("nav-open");
-      toggle?.setAttribute("aria-expanded", "false");
-    }
+    if (e.key === "Escape") closeMobileNavigation(true);
   });
   document.querySelector("#navigation")?.addEventListener("click", (e) => {
-    if (
-      e.target.closest("a") &&
-      window.matchMedia("(max-width: 700px)").matches
-    ) {
-      document.body.classList.remove("nav-open");
-      toggle?.setAttribute("aria-expanded", "false");
-    }
+    if (e.target.closest("a")) closeMobileNavigation();
   });
   document.querySelector(".shell")?.addEventListener("click", (e) => {
-    if (
-      document.body.classList.contains("nav-open") &&
-      e.target === e.currentTarget
-    ) {
-      document.body.classList.remove("nav-open");
-      toggle?.setAttribute("aria-expanded", "false");
-    }
+    if (e.target === e.currentTarget) closeMobileNavigation(true);
   });
   try {
     if (page === "login") {
@@ -5623,6 +5733,7 @@ export async function startFullApp() {
     else if (page === "profile") await profile();
     else if (page === "results" || page === "verification") await resultsPage();
     else if (page === "requirements") await requirements();
+    else if (page === "compare") await comparisonPage();
     else if (page === "university") await universityProfile();
     else if (page === "documents") await documentsPage();
     else if (page === "applications" || page === "decisions")
@@ -5717,7 +5828,7 @@ export async function startFullApp() {
             const r = detail.results;
             panel.innerHTML = `<h2>${esc(learner.name)} · Guidance summary</h2><p>Latest captured milestone: <strong>${esc(r.milestone || "No saved results")}</strong>. ${r.complete ? "Complete record" : "Incomplete record"}; ${r.verified ? "verified" : "not verified"}. Final marks supersede earlier marks; marks are never combined across milestones.</p>
         <div class="comparison-grid"><article class="comparison-card"><h3>Standard APS</h3><p class="score">${esc(r.score ?? "Not calculated")}</p><p>Up to 42; programme-specific rules differ.</p></article>
-        <article class="comparison-card"><h3>Verified document records</h3><p class="score">${esc(detail.verifiedDocumentCount)} / ${esc(detail.documentCount)}</p></article>
+        <article class="comparison-card"><h3>Verified documents</h3><p class="score">${esc(detail.verifiedDocumentCount)} / ${esc(detail.documentCount)}</p></article>
         <article class="comparison-card"><h3>Internal applications</h3><p class="score">${esc(detail.applicationCount)}</p></article></div>
         <p>${link("/teacher/results.html?learnerId=" + encodeURIComponent(learnerId) + (r.examTypeId ? "&examTypeId=" + encodeURIComponent(r.examTypeId) : ""), "Review learner results")}</p>`;
             icons();

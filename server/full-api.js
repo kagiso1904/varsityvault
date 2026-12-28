@@ -185,6 +185,26 @@ async function offering(db, offeringId) {
   const legacy = (
     await db.list("QUALIFICATION_REQUIREMENTS", { UNI_QUAL_ID: offeringId })
   )[0];
+  return offeringInformation(
+    o,
+    university,
+    qualification,
+    program,
+    row,
+    legacy,
+  );
+}
+
+function offeringInformation(
+  o,
+  university,
+  qualification,
+  program,
+  row,
+  legacy,
+) {
+  if (!university || !qualification || !program)
+    throw bad("Catalogue offering has a missing directory relationship.", 409);
   const config = {
     ...(legacy
       ? {
@@ -206,6 +226,34 @@ async function offering(db, offeringId) {
     availability: offeringAvailability(config, o.APPLICATION_CLOSING_DATE),
     evidenceLabel: admissionEvidenceLabel(config, o.APPLICATION_CLOSING_DATE),
   };
+}
+// One bounded query per table, not five extra queries per programme.
+async function listingOfferings(db, universityId = null) {
+  const rows = await db.list(
+    "UNI_QUALIFICATIONS",
+    universityId == null ? {} : { UNIVERSITY_ID: universityId },
+  );
+  const map = (data, key) =>
+    new Map(data.map((row) => [String(row[key]), row]));
+  const universities = map(await db.list("UNIVERSITIES"), "UNIVERSITY_ID");
+  const qualifications = map(await db.list("QUALIFICATIONS"), "QUAL_ID");
+  const programmes = map(await db.list("PROGRAMS"), "PROGRAM_ID");
+  const policies = map(await db.list("security.Policies"), "UNI_QUAL_ID");
+  const requirements = map(
+    await db.list("QUALIFICATION_REQUIREMENTS"),
+    "UNI_QUAL_ID",
+  );
+  return rows.map((o) => {
+    const qualification = qualifications.get(String(o.QUAL_ID));
+    return offeringInformation(
+      o,
+      universities.get(String(o.UNIVERSITY_ID)),
+      qualification,
+      programmes.get(String(qualification?.PROGRAM_ID)),
+      policies.get(String(o.UNI_QUAL_ID)),
+      requirements.get(String(o.UNI_QUAL_ID)),
+    );
+  });
 }
 function dashboardApplication(row) {
   const config = {
@@ -238,6 +286,10 @@ function dashboardApplication(row) {
 async function assessment(db, u, offerId, examId) {
   const o = await offering(db, offerId),
     exam = await one(db, "EXAM_TYPES", { EXAM_TYPE_ID: examId });
+  return assessmentFromRecords(await results(db, u.recordId, examId), o, exam);
+}
+
+function assessmentFromRecords(rows, o, exam) {
   const config = { ...o.config };
   config.examTypeName = exam.EXAM_TYPE_NAME;
   if (!hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE))
@@ -248,7 +300,7 @@ async function assessment(db, u, offerId, examId) {
   )
     config.minScore = config.finalMinScore;
   return {
-    ...assessSubjects(await results(db, u.recordId, examId), o.policy, config),
+    ...assessSubjects(rows, o.policy, config),
     offering: o,
   };
 }
@@ -1880,13 +1932,77 @@ export function fullApi(
   router.get(
     "/offerings",
     wrap(async (db, u) => {
-      const all = [];
-      for (const row of await db.list(
-        "UNI_QUALIFICATIONS",
-        u.role === "representative" ? { UNIVERSITY_ID: u.universityId } : {},
-      ))
-        all.push(await offering(db, row.UNI_QUAL_ID));
-      return { offerings: all };
+      if (u.role === "representative" && !u.universityId)
+        throw bad("Your account has no assigned university.", 403);
+      return {
+        offerings: await listingOfferings(
+          db,
+          u.role === "representative" ? u.universityId : null,
+        ),
+      };
+    }),
+  );
+  router.get(
+    "/offerings/compare",
+    wrap(async (db, u, req) => {
+      role(u, "learner");
+      // Bound the work and use the authenticated learner's single saved result snapshot.
+      if (
+        typeof req.query.offeringIds !== "string" ||
+        req.query.offeringIds.length > 40
+      )
+        throw bad("Choose two or three different programmes.");
+      const ids = req.query.offeringIds.split(",").map(id);
+      if (ids.length < 2 || ids.length > 3 || new Set(ids).size !== ids.length)
+        throw bad("Choose two or three different programmes.");
+      const examId = id(req.query.examTypeId);
+      const exam = await one(db, "EXAM_TYPES", { EXAM_TYPE_ID: examId });
+      const marks = await results(db, u.recordId, examId);
+      const verified = await verificationId(db, "Verified");
+      const typeList = await db.list("DOCUMENT_TYPES");
+      const documentPresence = new Map(
+        (await db.documentEvidence(u.personId, verified)).map((row) => [
+          String(row.DOCUMENT_TYPE_ID),
+          row,
+        ]),
+      );
+      const comparisons = [];
+      for (const offerId of ids) {
+        const o = await offering(db, offerId);
+        const { contributions, ...assessment } = assessmentFromRecords(
+          marks,
+          o,
+          exam,
+        );
+        const required = typeList.filter((type) =>
+          isRequiredBeforeProvisional(type, o.config),
+        );
+        const missingDocuments = [],
+          unverifiedDocuments = [];
+        for (const type of required) {
+          const evidence = documentPresence.get(String(type.DOCUMENT_TYPE_ID));
+          if (!evidence?.uploaded)
+            missingDocuments.push(type.DOCUMENT_TYPE_NAME);
+          else if (!evidence.verified)
+            unverifiedDocuments.push(type.DOCUMENT_TYPE_NAME);
+        }
+        comparisons.push({
+          ...assessment,
+          missingDocuments,
+          unverifiedDocuments,
+        });
+      }
+      return {
+        exam: exam.EXAM_TYPE_NAME,
+        resultStatus: !marks.length
+          ? "No saved results"
+          : !curriculum(marks)
+            ? "Incomplete saved results"
+            : marks.every((row) => sameId(row.VERIFICATION_STATUS_ID, verified))
+              ? "Verified saved results"
+              : "Saved results awaiting verification",
+        comparisons,
+      };
     }),
   );
   router.get(
@@ -2293,15 +2409,20 @@ export function fullApi(
         });
       }
       const verified = await verificationId(db, "Verified");
+      const documentEvidence = await db.documentEvidence(
+        learner.PERSON_ID,
+        verified,
+      );
       return {
         results: latestMilestone(exams, verified),
-        documentCount: await db.count("DOCUMENTS", {
-          PERSON_ID: learner.PERSON_ID,
-        }),
-        verifiedDocumentCount: await db.count("DOCUMENTS", {
-          PERSON_ID: learner.PERSON_ID,
-          VERIFICATION_STATUS_ID: verified,
-        }),
+        documentCount: documentEvidence.reduce(
+          (sum, row) => sum + Number(row.recorded),
+          0,
+        ),
+        verifiedDocumentCount: documentEvidence.reduce(
+          (sum, row) => sum + Number(row.verified),
+          0,
+        ),
         applicationCount: await db.count("APPLICATIONS", {
           LEARNER_ID: learner.PERSON_ID,
         }),

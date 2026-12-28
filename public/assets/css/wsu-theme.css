@@ -2429,3 +2429,10 @@ body[data-role] #main :is(input, select, textarea, button, .feedback, form) {
 .qualification-information { min-width: 0; }
 .qualification-information h3 { margin-top: 1.5rem; }
 .qualification-information .actions { flex-wrap: wrap; gap: .8rem; }
+
+/* Keep secondary buttons legible on the light hover surface. */
+button.secondary:hover:not(:disabled) {
+  background: #faf4f3;
+  border-color: #8d5b5a;
+  color: #3b2928;
+}

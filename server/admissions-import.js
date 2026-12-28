@@ -1,3 +1,4 @@
+import { hasCurrentAdmissionSource } from "../shared/scoring/provenance.js";
 import { readFileSync } from "node:fs";
 import { universityLocationDirectory } from "./university-locations.js";
 
@@ -105,12 +106,20 @@ export async function loadAdmissionProfiles(db) {
       );
   }
   const requirements = await db.list("QUALIFICATION_REQUIREMENTS");
+  let preservedStaffReviewed = 0;
   for (const { row, offering } of matches) {
     const key = { UNI_QUAL_ID: offering.UNI_QUAL_ID };
     const old = policies.find(
       (p) => String(p.UNI_QUAL_ID) === String(offering.UNI_QUAL_ID),
     );
     const previous = old ? JSON.parse(old.PAYLOAD) : {};
+    // A previous-year bundled import must not overwrite a current source review.
+    if (
+      hasCurrentAdmissionSource(previous, offering.APPLICATION_CLOSING_DATE)
+    ) {
+      preservedStaffReviewed++;
+      continue;
+    }
     const config = {
       ...previous,
       ...row.config,
@@ -143,6 +152,7 @@ export async function loadAdmissionProfiles(db) {
   return {
     catalogueProfiles: 260,
     existingAdditionalProfiles: matches.filter((m) => m.row.optional).length,
-    totalUpdated: matches.length,
+    totalUpdated: matches.length - preservedStaffReviewed,
+    preservedStaffReviewed,
   };
 }

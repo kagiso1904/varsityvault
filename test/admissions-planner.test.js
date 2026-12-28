@@ -6,6 +6,8 @@ import { LocalStore } from "../server/storage.js";
 import { createFullApplication } from "../server/app.js";
 import { digest } from "../server/security.js";
 import { seedLookups } from "../server/seed.js";
+import { initializePostgres } from "../server/db/initialize.js";
+import { loadAdmissionProfiles } from "../server/admissions-import.js";
 import { assessSubjects } from "../shared/scoring/subjects.js";
 import { offeringAvailability } from "../shared/scoring/programme.js";
 import { evaluateConfiguredScoring } from "../shared/scoring/policy-engine.js";
@@ -186,11 +188,6 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   const own = await createPerson("L", school.SCHOOL_ID);
   const other = await createPerson("L", second.SCHOOL_ID);
   const admin = await createPerson("A", school.SCHOOL_ID);
-  await db.insert("PERSONS", {
-    FIRST_NAME: "Unassigned",
-    LAST_NAME: "Teacher",
-    PERSON_TYPE: "T",
-  });
   const session = async (person) => {
     const token = randomUUID();
     await db.insert("security.Accounts", {
@@ -228,6 +225,32 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     UNI_QUAL_ID: offering.UNI_QUAL_ID,
     PAYLOAD: JSON.stringify({ ...source, sourceAcademicYear: 2027 }),
   });
+  const secondQualification = await db.insert("QUALIFICATIONS", {
+    QUAL_NAME: "Second test qualification",
+    PROGRAM_ID: prog.PROGRAM_ID,
+  });
+  const secondOffering = await db.insert("UNI_QUALIFICATIONS", {
+    UNIVERSITY_ID: university.UNIVERSITY_ID,
+    QUAL_ID: secondQualification.QUAL_ID,
+    APPLICATION_CLOSING_DATE: close,
+  });
+  await db.insert("security.Policies", {
+    UNI_QUAL_ID: secondOffering.UNI_QUAL_ID,
+    PAYLOAD: JSON.stringify({ ...source, minScore: 40 }),
+  });
+  const exam = (
+    await db.list("EXAM_TYPES", { EXAM_TYPE_NAME: "Grade 11 Final" })
+  )[0];
+  for (const [code] of marks) {
+    const subject = (await db.list("SUBJECTS", { SUBJECT_CODE: code }))[0];
+    await db.insert("LEARNER_RESULTS", {
+      LEARNER_ID: own.PERSON_ID,
+      EXAM_TYPE_ID: exam.EXAM_TYPE_ID,
+      SUBJECT_ID: subject.SUBJECT_ID,
+      PERCENTAGE: 70,
+      VERIFICATION_STATUS_ID: 2,
+    });
+  }
   const server = createFullApplication(db).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -252,11 +275,12 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   assert.equal(ownSummary.status, 200, await ownSummary.clone().text());
   assert.deepEqual(await ownSummary.json(), {
     results: {
-      milestone: null,
-      subjectCount: 0,
-      complete: false,
-      verified: false,
-      score: null,
+      milestone: "Grade 11 Final",
+      examTypeId: exam.EXAM_TYPE_ID,
+      subjectCount: 7,
+      complete: true,
+      verified: true,
+      score: 36,
     },
     documentCount: 0,
     verifiedDocumentCount: 0,
@@ -272,8 +296,116 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   );
   const offered = await get("/api/offerings", ownCookie);
   assert.equal(offered.status, 200, await offered.clone().text());
+  const catalogue = (await offered.json()).offerings;
+  assert.equal(catalogue.length, 2);
   assert.equal(
-    (await offered.json()).offerings[0].availability,
+    catalogue.find((o) => o.UNI_QUAL_ID === offering.UNI_QUAL_ID).availability,
     "Requirements pending verification",
   );
+  const compare = (ids, cookie) =>
+    get(
+      "/api/offerings/compare?" +
+        new URLSearchParams({
+          examTypeId: String(exam.EXAM_TYPE_ID),
+          offeringIds: ids.join(","),
+        }),
+      cookie,
+    );
+  assert.equal(
+    (await compare([offering.UNI_QUAL_ID, secondOffering.UNI_QUAL_ID])).status,
+    401,
+  );
+  assert.equal(
+    (
+      await compare(
+        [offering.UNI_QUAL_ID, secondOffering.UNI_QUAL_ID],
+        teacherCookie,
+      )
+    ).status,
+    403,
+  );
+  assert.equal((await compare([offering.UNI_QUAL_ID], ownCookie)).status, 400);
+  assert.equal(
+    (await compare([offering.UNI_QUAL_ID, offering.UNI_QUAL_ID], ownCookie))
+      .status,
+    400,
+  );
+  const comparison = await compare(
+    [offering.UNI_QUAL_ID, secondOffering.UNI_QUAL_ID],
+    ownCookie,
+  );
+  assert.equal(comparison.status, 200, await comparison.clone().text());
+  const compared = await comparison.json();
+  assert.equal(compared.exam, "Grade 11 Final");
+  assert.equal(compared.resultStatus, "Verified saved results");
+  assert.equal(compared.comparisons.length, 2);
+  assert.equal(compared.comparisons[0].total, 36);
+  assert.equal(compared.comparisons[0].eligible, false);
+  assert.equal(
+    compared.comparisons[0].planningOutcome,
+    "meets_configured_minimum",
+  );
+  assert.equal(compared.comparisons[1].total, 36);
+  assert.equal(compared.comparisons[1].eligible, false);
+  assert.equal(compared.comparisons[0].contributions, undefined);
+  assert.equal(compared.comparisons[0].missingDocuments.length, 2);
+  assert.equal(
+    await db.count("APPLICATIONS"),
+    0,
+    "comparison must not create an application",
+  );
+  for (const path of [
+    "/assets/js/review.js",
+    "/assets/js/portals.js",
+    "/shared/review/workflow.js",
+    "/shared/scoring/review.js",
+  ]) {
+    assert.equal(
+      (await get(path)).status,
+      404,
+      "historical demo prototype must not be served",
+    );
+  }
+});
+
+test("bundled catalogue reload preserves current staff-attested data", async (t) => {
+  const db = new LocalStore(":memory:");
+  t.after(() => db.close());
+  // Exercise the real initial catalogue + reload routines without a production connection.
+  await initializePostgres({
+    migrate(_key, fn) {
+      return db.tx(fn);
+    },
+  });
+  assert.equal(await db.count("security.Policies"), 260);
+  const item = (await db.list("UNI_QUALIFICATIONS"))[0];
+  const before = (
+    await db.list("security.Policies", { UNI_QUAL_ID: item.UNI_QUAL_ID })
+  )[0];
+  const previous = JSON.parse(before.PAYLOAD);
+  const staffReviewed = {
+    ...previous,
+    ...source,
+    sourceClosingDate: close,
+    calendarBasis: "official_source",
+    approvalBasis: "manual_source_attestation",
+    minScore: 31,
+  };
+  await db.update(
+    "security.Policies",
+    { UNI_QUAL_ID: item.UNI_QUAL_ID },
+    { PAYLOAD: JSON.stringify(staffReviewed) },
+  );
+  await db.update(
+    "UNI_QUALIFICATIONS",
+    { UNI_QUAL_ID: item.UNI_QUAL_ID },
+    { APPLICATION_CLOSING_DATE: close },
+  );
+  const imported = await db.tx(loadAdmissionProfiles);
+  assert.equal(imported.preservedStaffReviewed, 1);
+  assert.equal(imported.totalUpdated, 259);
+  const after = (
+    await db.list("security.Policies", { UNI_QUAL_ID: item.UNI_QUAL_ID })
+  )[0];
+  assert.deepEqual(JSON.parse(after.PAYLOAD), staffReviewed);
 });

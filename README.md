@@ -8,9 +8,9 @@ See the [implemented PostgreSQL ERD](docs/database/ERD.md), including security, 
 
 ## Admissions planning and school guidance
 
-The authenticated learner requirements workspace supports side-by-side comparison of two or three programmes against the same saved examination milestone. It does not create a record or submit anything to an external portal.
+The authenticated learner comparison workspace supports searching the catalogue and side-by-side comparison of two or three programmes against the same saved examination milestone, with a score gap, configured document checklist and source status. The comparison request reads the saved marks once, so all programmes use the same evidence. It does not create a record or submit anything to an external portal.
 
-Imported prior-year requirements and projected dates are planning estimates. Only an authorized staff member who has reviewed the actual 2028 source and dates may explicitly attest an offering for internal application processing. A staff attestation does not establish admission or external portal submission.
+Imported prior-year requirements and projected dates are planning estimates. Reloading the bundled catalogue does not overwrite a staff-reviewed current source. Only an authorized staff member who has reviewed the actual 2028 source and dates may explicitly attest an offering for internal application processing. A staff attestation does not establish admission or external portal submission.
 
 The teacher's learner directory includes an on-demand, school-scoped guidance summary. The latest recorded examination milestone takes precedence, even when incomplete or lower than trial results; marks are never mixed across examinations.
 

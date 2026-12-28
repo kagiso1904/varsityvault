@@ -224,6 +224,14 @@ export class LocalStore extends Store {
         .get(...keys.map((k) => where[k])).n,
     );
   }
+  async documentEvidence(personId, verifiedId) {
+    return this.db
+      .prepare(
+        `SELECT DOCUMENT_TYPE_ID, COUNT(*) AS recorded, SUM(CASE WHEN length(DOCUMENT_BLOB)>0 THEN 1 ELSE 0 END) AS uploaded, SUM(CASE WHEN length(DOCUMENT_BLOB)>0 AND VERIFICATION_STATUS_ID=? THEN 1 ELSE 0 END) AS verified FROM ${this.name("DOCUMENTS")} WHERE PERSON_ID=? GROUP BY DOCUMENT_TYPE_ID`,
+      )
+      .all(verifiedId, personId)
+      .map(cloneRow);
+  }
   async resultMilestones(learnerId) {
     return this.db
       .prepare(
@@ -509,6 +517,19 @@ export class PostgresStore extends Store {
       where.params,
     );
     return Number(result.rows[0].n);
+  }
+
+  async documentEvidence(personId, verifiedId) {
+    const result = await this.query(
+      `SELECT "DOCUMENT_TYPE_ID", COUNT(*) AS recorded, COUNT(*) FILTER (WHERE octet_length("DOCUMENT_BLOB")>0) AS uploaded, COUNT(*) FILTER (WHERE octet_length("DOCUMENT_BLOB")>0 AND "VERIFICATION_STATUS_ID"=$1) AS verified FROM ${this.name("DOCUMENTS")} WHERE "PERSON_ID"=$2 GROUP BY "DOCUMENT_TYPE_ID"`,
+      [verifiedId, personId],
+    );
+    return result.rows.map((row) => ({
+      ...row,
+      recorded: Number(row.recorded),
+      uploaded: Number(row.uploaded),
+      verified: Number(row.verified),
+    }));
   }
 
   async insert(table, data) {
