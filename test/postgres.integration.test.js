@@ -45,7 +45,26 @@ test(
     await t.test(
       "serves the landing page and the PostgreSQL-backed directory",
       async () => {
-        assert.match(await (await get("/")).text(), /Varsity Vault/);
+        const landing = await get("/");
+        assert.match(await landing.text(), /Varsity Vault/);
+        assert.equal(landing.headers.get("cache-control"), "no-store");
+        const icon = await get("/assets/icons/lucide.min.js");
+        assert.equal(
+          icon.headers.get("cache-control"),
+          "public, max-age=300, must-revalidate",
+        );
+        assert.ok((await icon.arrayBuffer()).byteLength < 12000);
+        const hero = await get("/assets/images/campus-hero-mobile.webp");
+        assert.equal(hero.headers.get("content-type"), "image/webp");
+        assert.ok((await hero.arrayBuffer()).byteLength < 100000);
+        assert.equal(
+          (await get("/api/public-config")).headers.get("cache-control"),
+          "no-store",
+        );
+        assert.equal(
+          (await get("/api/me")).headers.get("cache-control"),
+          "no-store",
+        );
         const health = await (await get("/api/health")).json();
         assert.equal(health.database, "PostgreSQL");
         const directory = await (await get("/api/universities")).json();

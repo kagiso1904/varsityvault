@@ -1,1 +1,1 @@
-Lucide 1.8.0, ISC licence. Vendored from the official lucide package. See LICENSE. No external icon requests.
+Lucide 1.8.0 icon data, ISC licence. See LICENSE. Compact renderer generated from the original vendored package, retained under `docs/vendor/lucide`. No external icon requests. Run `node scripts/build-icons.mjs` after adding a new icon; `--check` verifies the current asset.

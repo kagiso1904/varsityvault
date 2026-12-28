@@ -5,7 +5,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       headers: { Accept: "application/json" },
     });
     if (!response.ok) return;
-    const { supportEmail } = await response.json();
+    const { supportEmail, publicRegistration, documentUploads } =
+      await response.json();
+    const registration = document.querySelector("[data-registration-status]");
+    if (registration)
+      registration.textContent = publicRegistration
+        ? "Learners at participating schools may register if their school is listed."
+        : "Public registration is currently disabled. Ask your institution for an account.";
+    const uploads = document.querySelector("[data-upload-status]");
+    if (uploads)
+      uploads.textContent = documentUploads
+        ? "If your account allows document uploads, follow the checklist and verification requirements."
+        : "Self-service uploads are currently disabled. Ask your educator how to provide documents securely.";
     if (!supportEmail) return;
     const address = document.querySelector("[data-support-email]");
     const copy = document.querySelector("[data-support-copy]");

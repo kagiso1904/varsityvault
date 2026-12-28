@@ -52,7 +52,18 @@ export function createFullApplication(store, options = {}) {
     }),
   );
   app.get("/favicon.ico", (req, res) => res.sendStatus(204));
-  app.use("/shared", express.static(sharedPath));
+  // Revalidate only public static assets. HTML and account/API responses keep
+  // no-store; directory responses have their own explicit public cache policy.
+  const publicAssetCache = {
+    setHeaders(res) {
+      res.setHeader("Cache-Control", "public, max-age=300, must-revalidate");
+    },
+  };
+  const assetsPath = fileURLToPath(
+    new URL("../public/assets/", import.meta.url),
+  );
+  app.use("/assets", express.static(assetsPath, publicAssetCache));
+  app.use("/shared", express.static(sharedPath, publicAssetCache));
   app.use(express.static(publicPath));
   app.use((req, res) => res.status(404).send("Page not found."));
   app.use((error, req, res, next) => {

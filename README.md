@@ -20,7 +20,7 @@ The teacher's learner directory includes an on-demand, school-scoped guidance su
 
 University representatives cannot see a learner’s submitted application until career educator screening, and receive only relevant verified academic evidence for their own university and current workflow stage. A document record without an attached file cannot satisfy mandatory evidence requirements; evidence summaries use metadata rather than loading private file bodies. The learner tracker clearly identifies internal decisions, not external university submissions.
 
-These features adapt the application-planning and teacher-guidance ideas in the separate [Varsity Path Finder project](https://github.com/kagiso1904/varsity-path-finder) (reviewed at commit `f524794cd9b07a7b584037299ce74d7a2f90dd31`) without connecting its Supabase project, accounts, database or files. The PostgreSQL ERD remains unchanged.
+These features adapt the application-planning and teacher-guidance ideas in the separate [Varsity Path Finder project](https://github.com/kagiso1904/varsity-path-finder) (reviewed at commit `f524794cd9b07a7b584037299ce74d7a2f90dd31`) without connecting its Supabase project, accounts, database or files. The PostgreSQL ERD remains unchanged. The help centre reflects actual registration and document upload availability and distinguishes internal educator guidance from official university applications.
 
 ## Run locally
 
@@ -38,7 +38,7 @@ Set `TEST_DATABASE_URL` to a dedicated, empty PostgreSQL database whose name end
 
 The browser smoke script uses an in-memory test database and a loopback-only server. It verifies guest discovery, learner comparison, responsive navigation, private drafts, school-scoped teacher guidance, representative evidence boundaries, staff source review and confirmed-mode internal application creation. It never uses a production database.
 
-For a local test environment, install Playwright without adding it to the production dependency set, prepare its Chromium browser, then run `npm run test:browser`. Alternatively provide a local `BROWSER_TEST_CHROMIUM` executable and optional `PLAYWRIGHT_MODULE` path to a preinstalled Playwright module. `BROWSER_TEST_ARGS` may contain a JSON array of launch arguments for that local test browser.
+For a local test environment, install Playwright without adding it to the production dependency set, prepare its Chromium browser, then run `npm run test:browser`. Alternatively provide a local `BROWSER_TEST_CHROMIUM` executable and optional `PLAYWRIGHT_MODULE` path to a preinstalled Playwright module. `BROWSER_TEST_ARGS` may contain a JSON array of launch arguments for that local test browser. Optional `AXE_CORE_SCRIPT=/absolute/path/to/axe.min.js AXE_STRICT=1 npm run test:browser` runs WCAG 2.1 AA automated checks using a locally installed axe-core; it does not change Content Security Policy. Run `node scripts/build-icons.mjs --check` to verify the compact vendored icon asset.
 
 ## Render
 

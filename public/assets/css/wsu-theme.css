@@ -2077,6 +2077,9 @@ h3,
   background:
     linear-gradient(90deg, #3b1113ed 0%, #4c1d1adb 44%, #3b241e61 100%),
     url('/assets/images/campus-hero.jpg') center 55% / cover;
+  background-image:
+    linear-gradient(90deg, #3b1113ed 0%, #4c1d1adb 44%, #3b241e61 100%),
+    image-set(url('/assets/images/campus-hero.webp') type('image/webp'), url('/assets/images/campus-hero.jpg') type('image/jpeg'));
 }
 @media (max-width: 700px) {
   .welcome-panel {

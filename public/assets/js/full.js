@@ -499,7 +499,11 @@ async function login() {
   show(/* HTML */ `
     <section class="auth-layout">
       <aside class="auth-story">
-        <a href="/" class="auth-brand" aria-label="Varsity Vault home">
+        <a
+          href="/"
+          class="auth-brand"
+          aria-label="Varsity Vault university pathways home"
+        >
           <span class="auth-brand-mark">
             <img src="/assets/images/varsity-vault-mark.svg" alt="" />
           </span>
@@ -3102,7 +3106,7 @@ function learnerApplicationCards(applications) {
       <div class="learner-app-heading"><div><span class="section-kicker">${esc(a.offering.university)}</span><h3>${esc(qualification)}</h3></div>${badge(a.status)}</div>
       <div class="review-meta"><p><strong>Intake</strong><br>${esc(a.ACADEMIC_YEAR)}</p><p><strong>Recorded</strong><br>${esc(dashboardDate(a.APPLICATION_DATE))}</p><p><strong>Study mode</strong><br>${esc(mode || "Not recorded")}</p></div>
       <div class="notice"><strong>Next step</strong><p>${esc(learnerApplicationStep(a.status))}</p></div>
-      <div class="actions"><button class="secondary" data-history="${esc(a.APPLICATION_ID)}" aria-label="Timeline for ${esc(qualification)}">View timeline</button>
+      <div class="actions"><button class="secondary" data-history="${esc(a.APPLICATION_ID)}" aria-label="View timeline for ${esc(qualification)}">View timeline</button>
       ${active ? '<button class="secondary" data-supply="' + esc(a.APPLICATION_ID) + '" aria-label="Supply verified results for ' + esc(qualification) + '">Supply verified results</button>' : ""}</div></article>`;
       })
       .join("") +
@@ -3545,11 +3549,11 @@ async function dashboard() {
           icon: "send",
           title: "Apply with confidence",
           description:
-            "Choose a programme, check its requirements and submit from the programme review.",
+            "Choose a programme, review confirmed requirements and record it for educator guidance. Submit separately through the university's official process.",
           href: "/learner/requirements.html",
           action: applicationCount
-            ? "Apply to another programme"
-            : "Find a programme to apply",
+            ? "Review another programme"
+            : "Review a programme",
           complete: applicationCount > 0,
         },
       ]

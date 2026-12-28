@@ -144,6 +144,27 @@ const server = createFullApplication(db).listen(0, "127.0.0.1");
 await once(server, "listening");
 const url = "http://127.0.0.1:" + server.address().port;
 let browser;
+const axeScript = process.env.AXE_CORE_SCRIPT;
+const axeViolations = [];
+async function checkAccessibility(page, scope) {
+  if (!axeScript) return;
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(await readFile(axeScript, "utf8"));
+  const result = await page.evaluate(() =>
+    window.axe.run({
+      runOnly: {
+        type: "tag",
+        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+      },
+    }),
+  );
+  const issues = result.violations.map(({ id, impact, nodes }) => ({
+    id,
+    impact,
+    targets: nodes.map((n) => n.target),
+  }));
+  if (issues.length) axeViolations.push({ scope, issues });
+}
 try {
   browser = await chromium.launch({
     executablePath: process.env.BROWSER_TEST_CHROMIUM || undefined,
@@ -158,6 +179,45 @@ try {
   const gpage = await guest.newPage();
   const guestErrors = [];
   gpage.on("pageerror", (e) => guestErrors.push(e.message));
+  await gpage.goto(url + "/");
+  await checkAccessibility(gpage, "Guest landing");
+  assert.equal(await gpage.locator("[data-lucide]:not(svg)").count(), 0);
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const mpage = await mobile.newPage();
+  const mobileAssets = new Set();
+  mpage.on("response", (res) => mobileAssets.add(new URL(res.url()).pathname));
+  await mpage.goto(url + "/");
+  assert.ok(mobileAssets.has("/assets/images/campus-hero-mobile.webp"));
+  assert.equal(mobileAssets.has("/assets/images/campus-hero.jpg"), false);
+  await mpage
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByText("Help")
+    .waitFor();
+  assert.equal(await mpage.locator("[data-lucide]:not(svg)").count(), 0);
+  await checkAccessibility(mpage, "Guest landing mobile");
+  assert.equal(
+    await mpage.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await mobile.close();
+  await gpage.goto(url + "/help.html");
+  await gpage
+    .getByText("Public registration is currently disabled.", { exact: false })
+    .waitFor();
+  await gpage
+    .getByText("Self-service uploads are currently disabled.", { exact: false })
+    .waitFor();
+  assert.match(
+    await gpage.locator("#application-checklist").innerText(),
+    /not submission to a university/,
+  );
+  await checkAccessibility(gpage, "Guest help");
+  await gpage.goto(url + "/login.html");
+  await checkAccessibility(gpage, "Sign in");
   await gpage.goto(url + "/");
   await gpage
     .locator('.landing-hero-actions a[href="/universities.html"]')
@@ -199,6 +259,7 @@ try {
     ),
     true,
   );
+  await checkAccessibility(gpage, "Guest directory mobile");
   assert.deepEqual(guestErrors, []);
   await guest.close();
   const ctx = await browser.newContext({
@@ -208,8 +269,13 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(url + "/learner/overview.html");
+  await page.locator(".sidebar a").first().waitFor();
+  assert.equal(await page.locator("[data-lucide]:not(svg)").count(), 0);
+  await checkAccessibility(page, "Learner dashboard");
   await page.goto(url + "/learner/compare.html");
   await page.locator("#run-compare").waitFor();
+  await checkAccessibility(page, "Learner comparison empty");
   const selects = page.locator("[data-compare-choice]");
   await page.locator("#compare-search").fill("qualification 2");
   assert.equal(await selects.nth(0).locator("option").count(), 2);
@@ -235,6 +301,7 @@ try {
     /Meets configured planning minimum/,
   );
 
+  await checkAccessibility(page, "Learner comparison results");
   const downloadEvent = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Download planning checklist" })
@@ -304,6 +371,7 @@ try {
     await page.locator(".learner-application-card").innerText(),
     /university representative cannot access/,
   );
+  await checkAccessibility(page, "Learner application cards mobile");
   await page.locator("[data-history]").click();
   await page.locator("#timeline-title").waitFor();
   assert.match(
@@ -318,6 +386,7 @@ try {
   );
   await page.goto(url + "/learner/results.html?examTypeId=" + ex.EXAM_TYPE_ID);
   await page.locator("[data-mark]").first().waitFor();
+  await checkAccessibility(page, "Learner results mobile");
   const draftKey =
     "vv-results-draft-" + learner.PERSON_ID + "-" + ex.EXAM_TYPE_ID;
   await page.locator("[data-mark]").first().fill("73");
@@ -376,6 +445,7 @@ try {
   );
   await tp.locator("[data-learner-summary]").click();
   await tp.getByText("Test Learner · Guidance summary").waitFor();
+  await checkAccessibility(tp, "Teacher guidance");
   assert.match(
     await tp.locator("#guidance-summary").innerText(),
     /Grade 11 Final/,
@@ -559,6 +629,13 @@ try {
   console.log(
     "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening, representative evidence scope, staff source review and confirmed-mode internal application creation",
   );
+  if (axeScript) {
+    console.log(
+      "Accessibility findings",
+      JSON.stringify(axeViolations, null, 2),
+    );
+    if (process.env.AXE_STRICT === "1") assert.deepEqual(axeViolations, []);
+  }
 } finally {
   await browser?.close();
   await new Promise((r) => server.close(r));
