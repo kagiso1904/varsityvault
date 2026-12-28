@@ -1,6 +1,6 @@
 // Independent local browser verification: no database initialization,
 // no API endpoints, no live hosting or student records.
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -40,8 +40,23 @@ try {
   page.on("request", (r) => requests.push(r.url()));
   page.on("pageerror", (e) => errors.push(e.message));
   const axe = async (name) => {
-    if (!process.env.AXE_CORE_SCRIPT) return;
+    const capture = process.env.BROWSER_QA_CAPTURE_DIR;
+    if (!process.env.AXE_CORE_SCRIPT && !capture) return;
     await page.evaluate(() => document.fonts.ready);
+    if (capture) {
+      await mkdir(capture, { recursive: true });
+      await page.screenshot({
+        path: join(
+          capture,
+          name.toLowerCase().replace(/[^a-z0-9]+/g, "-") +
+            "-" +
+            page.viewportSize().width +
+            ".png",
+        ),
+        animations: "disabled",
+      });
+    }
+    if (!process.env.AXE_CORE_SCRIPT) return;
     await page.evaluate(await readFile(process.env.AXE_CORE_SCRIPT, "utf8"));
     const result = await page.evaluate(() =>
       window.axe.run({
@@ -70,12 +85,10 @@ try {
   await page.locator(".directory-card").nth(11).waitFor();
   await page.locator("#directory-query").fill("WSU");
   assert.equal(await page.locator(".directory-card").count(), 1);
-  const applyLink = page
-    .locator(".directory-card")
-    .getByRole("link", {
-      name: "Official application information",
-      exact: true,
-    });
+  const applyLink = page.locator(".directory-card").getByRole("link", {
+    name: "Official application information",
+    exact: true,
+  });
   assert.match(
     await applyLink.getAttribute("href"),
     /waltersisulu\.ac\.za.*how-to-apply-the-process/,

@@ -1589,6 +1589,9 @@ body.is-auth {
   border-radius: 10px;
   background: #f4f7f8;
 }
+.auth-tabs[hidden] + #auth-login-panel {
+  margin-top: 24px;
+}
 .auth-tabs button {
   min-height: 39px;
   padding: 7px 9px;
@@ -1658,9 +1661,11 @@ body.is-auth {
   padding-top: 16px;
   border-top: 1px solid #edf1f3;
   color: #7b8995;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
 }
+.auth-secondary-note p { margin: 0; }
+.auth-secondary-note p + p { margin-top: 8px; }
 .auth-privacy {
   display: flex;
   align-items: center;
@@ -1872,6 +1877,8 @@ body.is-auth {
   }
 }
 
+#comparison-results { scroll-margin-top: 134px; }
+#comparison-results-heading { scroll-margin-top: 134px; margin-top: 24px; }
 .comparison-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));

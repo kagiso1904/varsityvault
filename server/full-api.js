@@ -2257,7 +2257,22 @@ export function fullApi(
     "/offerings/:id/requirements",
     readWrap(async (db, u, req) => {
       role(u, "learner");
-      return assessment(db, u, id(req.params.id), id(req.query.examTypeId));
+      const offeringId = id(req.params.id);
+      const result = await assessment(
+        db,
+        u,
+        offeringId,
+        id(req.query.examTypeId),
+      );
+      // The tracker is paginated. Check this learner and intake directly so
+      // an older application cannot be missed by a page-one UI snapshot.
+      const alreadyApplied =
+        (await db.count("APPLICATIONS", {
+          LEARNER_ID: u.recordId,
+          UNI_QUAL_ID: offeringId,
+          ACADEMIC_YEAR: 2028,
+        })) > 0;
+      return { ...result, alreadyApplied };
     }),
   );
   router.get(

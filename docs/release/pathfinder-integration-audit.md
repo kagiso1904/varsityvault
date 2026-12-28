@@ -43,14 +43,16 @@ available in the authenticated workspace.
   keyboard navigation, privacy-preserving drafts, internal application
   tracking, teacher screening, the representative evidence boundary, learner documents/guide lists, explicit verified-result attachment, paginated tracker searches, educator verified-file review, staff source review and confirmed-mode internal application creation. Run
   the optional `npm run test:browser` in a local test environment.
-- Eighteen public, learner and teacher browser screens/states were checked with local axe-core WCAG 2.1 AA rules; three serious automated findings were corrected (sign-in contrast, sign-in brand and application timeline accessible names). Final automated result: zero findings on those screens and the three separately tested static finder pages/states. This is not a certification or substitute for manual/assistive-technology testing.
+- Twenty public, learner and teacher browser screens/states were checked with local axe-core WCAG 2.1 AA rules; three serious automated findings were corrected (sign-in contrast, sign-in brand and application timeline accessible names). Final automated result: zero findings on those screens and the three separately tested static finder pages/states. This is not a certification or substitute for manual/assistive-technology testing. Narrow screens also passed viewport-fit checks; visual review corrected the empty disabled-registration tab area and added a direct public finder link. Comparison results now receive keyboard focus after the requested assessment.
+- Requirements now query the exact authenticated learner/programme/intake in the same snapshot, rather than relying on a paginated tracker list. Existing applications beyond page one and foreign-learner exclusion are covered.
+- The 28 December 2026 production dependency advisory audit returned zero reported vulnerabilities (`npm audit --omit=dev --json`, 80 production dependencies). This is not a penetration test or guarantee.
 - All academic and identity fixtures were isolated from external systems.
 
 Independent publisher-based checks are documented in [official worked score examples](official-score-examples.md). The WSU 2026 ordinary and named Foundation Phase exception cases, UCT 2027 ordinary and Science calculations, and Health Sciences reference arithmetic match their published values. The latter is explicitly not a runtime NBT model. The single-examination limitation for repeated final NSC subjects is now visible in UCT assessments and comparisons.
 
 A separate local scoring comparison covered 1,566 synthetic combinations across all 261 bundled policy profiles, with zero output differences, and 150 independent weighted brute-force cases. A constrained 20-subject/10-selection synthetic workload measured median 92.990 ms before the optimization and 0.019 ms after; the impossible-required-subject case measured 89.508 ms and 0.015 ms. These measurements describe an isolated computation, not production latency or throughput.
 
-Two isolated PostgreSQL 17.12 measurements found 16 synthetic concurrent 20 ms SQL waits completed in 339–351 ms under the old serialized read path, compared with 84–88 ms under read-only snapshots. The same 16 authenticated catalogue HTTP requests in the local fixture took 105–130 ms serialized and 55–78 ms in the new read-only path. The database pool remains limited to four connections; the figures are local test observations, not a production capacity claim. See [concurrency verification](performance-concurrency.md).
+Two isolated PostgreSQL 17.12 measurements found 16 synthetic concurrent 20 ms SQL waits completed in 339–351 ms under the old serialized read path, compared with 84–88 ms under read-only snapshots. The same 16 authenticated catalogue HTTP requests in the local fixture took 105–130 ms serialized and 55–78 ms in the new read-only path. The final re-run also measured 346 ms versus 86 ms for synthetic waits, but 126 ms versus 139 ms for the catalogue HTTP batch, illustrating local timing variability. The database pool remains limited to four connections; the figures are local test observations, not a production capacity or universal latency claim. See [concurrency verification](performance-concurrency.md).
 
 No database schema, migration ledger, infrastructure settings or ERD entities
 were changed by the integration. The consolidated implementation ERD remains
@@ -95,3 +97,5 @@ university submissions, paid service or public test accounts were introduced.
   production-scale benchmark and availability plan are still needed.
 - Institution-approved identity and admission-system integration rather than
   implying external submissions or offers are already connected.
+
+See the [customer-facing release handoff](release-handoff.md) for the consolidated release decision and remaining approval gates.

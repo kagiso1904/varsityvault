@@ -595,7 +595,12 @@ async function login() {
             <h2 id="auth-title">Welcome back</h2>
             <p id="auth-subtitle">Sign in to continue to your workspace.</p>
           </div>
-          <div class="auth-tabs" role="tablist" aria-label="Account access">
+          <div
+            class="auth-tabs"
+            role="tablist"
+            aria-label="Account access"
+            hidden
+          >
             <button
               id="auth-tab-login"
               type="button"
@@ -616,11 +621,7 @@ async function login() {
               Create learner account
             </button>
           </div>
-          <div
-            id="auth-login-panel"
-            role="tabpanel"
-            aria-labelledby="auth-tab-login"
-          >
+          <div id="auth-login-panel" role="region" aria-labelledby="auth-title">
             <form id="login" class="auth-form">
               <label>
                 Email or username
@@ -651,10 +652,19 @@ async function login() {
             <a class="inline-link" href="/account-recovery.html">
               Forgot password or need an email verification link?
             </a>
-            <p class="auth-secondary-note">
-              Staff and representative accounts are provided by your IT
-              administrator.
-            </p>
+            <div class="auth-secondary-note">
+              <p id="registration-unavailable">
+                New learner registration is currently unavailable. You can still
+                use the
+                <a class="inline-link" href="/universities.html"
+                  >university finder without an account</a
+                >.
+              </p>
+              <p>
+                Staff and representative accounts are provided by your IT
+                administrator.
+              </p>
+            </div>
           </div>
           <div
             id="auth-register-panel"
@@ -835,6 +845,24 @@ async function login() {
         ?.scrollIntoView?.({ block: "start" });
       document.querySelector("#auth-tab-register").focus();
     });
+  document.querySelector(".auth-tabs").addEventListener("keydown", (event) => {
+    if (
+      !registrationEnabled ||
+      !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
+    )
+      return;
+    event.preventDefault();
+    const current =
+      document
+        .querySelector("#auth-tab-register")
+        .getAttribute("aria-selected") === "true";
+    const register =
+      event.key === "Home" ? false : event.key === "End" ? true : !current;
+    setTab(register);
+    document
+      .querySelector(register ? "#auth-tab-register" : "#auth-tab-login")
+      .focus();
+  });
   window.addEventListener("hashchange", () => {
     if (location.hash === "#auth-tab-register") setTab(true);
   });
@@ -843,6 +871,14 @@ async function login() {
     .then((config) => {
       if (config.publicRegistration !== true) return;
       registrationEnabled = true;
+      document.querySelector(".auth-tabs").hidden = false;
+      document.querySelector("#registration-unavailable").hidden = true;
+      document
+        .querySelector("#auth-login-panel")
+        .setAttribute("role", "tabpanel");
+      document
+        .querySelector("#auth-login-panel")
+        .setAttribute("aria-labelledby", "auth-tab-login");
       document.querySelector("#auth-create-account").hidden = false;
       document.querySelector("#auth-tab-register").hidden = false;
       setTab(location.hash === "#auth-tab-register");
@@ -1981,7 +2017,7 @@ async function comparisonPage() {
     <div class="fields"><label>Examination milestone<select id="compare-exam">${select(catalog.examTypes, "EXAM_TYPE_ID", "EXAM_TYPE_NAME")}</select></label>
     ${[1, 2, 3].map((i) => `<label>Programme ${i}<select data-compare-choice aria-describedby="compare-selected-${i}">${options()}</select><small id="compare-selected-${i}" class="muted selected-programme"></small></label>`).join("")}</div>
     <div class="actions"><button id="run-compare" type="button">Compare saved results</button><button id="clear-compare" type="button" class="secondary">Clear choices</button><button id="export-compare" type="button" class="secondary" disabled>Download planning checklist</button></div><p class="muted">Choices stay in this browser tab until sign-out. The downloadable checklist contains programme names, linked sources and generic document requirements only; it excludes your personal marks and document status.</p>
-    <div id="comparison-results" aria-live="polite"></div>`;
+    <div id="comparison-results" aria-live="polite" tabindex="-1"></div>`;
   main.insertBefore(planner, document.querySelector("#feedback"));
   const compareResult = planner.querySelector("#comparison-results");
   const choices = [...planner.querySelectorAll("[data-compare-choice]")];
@@ -2092,6 +2128,7 @@ async function comparisonPage() {
         new Set(selections).size !== selections.length
       ) {
         compareResult.textContent = "Select at least two different programmes.";
+        compareResult.focus();
         return;
       }
       discardComparison();
@@ -2106,16 +2143,18 @@ async function comparisonPage() {
             }),
         );
       } catch (error) {
-        if (revision === compareGeneration)
+        if (revision === compareGeneration) {
           compareResult.textContent =
             error.message || "Could not compare these programmes. Try again.";
+          compareResult.focus();
+        }
         return;
       }
       if (revision !== compareGeneration) return;
       reviewed = response.comparisons;
       exportButton.disabled = !Array.isArray(reviewed) || !reviewed.length;
       compareResult.innerHTML =
-        `<p class="muted"><strong>${esc(response.exam)}</strong> · ${esc(response.resultStatus)}. Each score follows that programme’s own calculation scale.</p><div class="comparison-grid">` +
+        `<h2 id="comparison-results-heading" tabindex="-1">Your comparison</h2><p class="muted"><strong>${esc(response.exam)}</strong> · ${esc(response.resultStatus)}. Each score follows that programme’s own calculation scale.</p><div class="comparison-grid">` +
         response.comparisons
           .map((a) => {
             const offered = a.offering;
@@ -2160,6 +2199,12 @@ async function comparisonPage() {
           .join("") +
         "</div>";
       icons();
+      // Show the result at the end of a user-initiated comparison, especially
+      // on narrow screens where selectors and cards occupy several viewports.
+      compareResult
+        .querySelector("#comparison-results-heading")
+        .focus({ preventScroll: true });
+      compareResult.scrollIntoView({ block: "start", behavior: "instant" });
     }),
   );
   exportButton.addEventListener("click", () => {
@@ -2181,19 +2226,13 @@ async function comparisonPage() {
 async function requirements() {
   offerings = (await request("/api/offerings")).offerings;
   let learnerDocuments = [],
-    learnerApplications = [],
     learnerRecordsLoaded = true;
   if (user.role === "learner") {
-    const [documentsResult, applicationsResult] = await Promise.allSettled([
-      request("/api/documents"),
-      request("/api/applications"),
-    ]);
-    if (documentsResult.status === "fulfilled")
-      learnerDocuments = documentsResult.value.documents || [];
-    else learnerRecordsLoaded = false;
-    if (applicationsResult.status === "fulfilled")
-      learnerApplications = applicationsResult.value.applications || [];
-    else learnerRecordsLoaded = false;
+    try {
+      learnerDocuments = (await request("/api/documents")).documents || [];
+    } catch {
+      learnerRecordsLoaded = false;
+    }
   }
   show(
     title(
@@ -2347,13 +2386,9 @@ async function requirements() {
       ),
       closingDate = String(o?.APPLICATION_CLOSING_DATE || "").slice(0, 10),
       deadlineOpen = o?.availability === "Open",
-      alreadyApplied =
-        !!o &&
-        learnerApplications.some(
-          (item) =>
-            String(item.UNI_QUAL_ID) === String(o.UNI_QUAL_ID) &&
-            Number(item.ACADEMIC_YEAR) === 2028,
-        ),
+      alreadyApplied = !!o && assessment.alreadyApplied === true,
+      applicationStateKnown =
+        !o || typeof assessment.alreadyApplied === "boolean",
       availableStudyModes =
         o && hasCurrentAdmissionSource(o.config, o.APPLICATION_CLOSING_DATE)
           ? matchingStudyModes(o.config, catalog.studyModes || [])
@@ -2364,6 +2399,7 @@ async function requirements() {
         isApplicationMilestone &&
         !missingDocs.length &&
         learnerRecordsLoaded &&
+        applicationStateKnown &&
         deadlineOpen &&
         studyModesAvailable &&
         !alreadyApplied;
@@ -2402,7 +2438,7 @@ async function requirements() {
                 `;
               })
               .join("")}${
-              !learnerRecordsLoaded
+              !learnerRecordsLoaded || !applicationStateKnown
                 ? /* HTML */ `
                     <li class="is-pending">
                       <span>Check</span>
@@ -2652,10 +2688,6 @@ async function requirements() {
         const out = await request("/api/applications", "POST", {
           offeringId: Number(offerId),
           studyModeId,
-        });
-        learnerApplications.push({
-          UNI_QUAL_ID: o.UNI_QUAL_ID,
-          ACADEMIC_YEAR: 2028,
         });
         await load();
         feedback(out.message);

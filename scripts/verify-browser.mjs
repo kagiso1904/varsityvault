@@ -15,7 +15,8 @@ process.env.PUBLIC_REGISTRATION_ENABLED = "false";
 process.env.DOCUMENT_UPLOADS_ENABLED = "false";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 const db = new LocalStore(":memory:");
 await seedLookups(db, { development: true });
@@ -154,10 +155,30 @@ await once(server, "listening");
 const url = "http://127.0.0.1:" + server.address().port;
 let browser;
 const axeScript = process.env.AXE_CORE_SCRIPT;
+const captureDirectory = process.env.BROWSER_QA_CAPTURE_DIR;
 const axeViolations = [];
 async function checkAccessibility(page, scope) {
-  if (!axeScript) return;
+  if (!axeScript && !captureDirectory) return;
   await page.evaluate(() => document.fonts.ready);
+  const viewport = page.viewportSize();
+  if (viewport?.width <= 400) {
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+      scope + " must fit the viewport",
+    );
+  }
+  if (captureDirectory) {
+    await mkdir(captureDirectory, { recursive: true });
+    const name = scope.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    await page.screenshot({
+      path: join(captureDirectory, name + "-" + viewport.width + ".png"),
+      animations: "disabled",
+    });
+  }
+  if (!axeScript) return;
   await page.evaluate(await readFile(axeScript, "utf8"));
   const result = await page.evaluate(() =>
     window.axe.run({
@@ -226,7 +247,23 @@ try {
   );
   await checkAccessibility(gpage, "Guest help");
   await gpage.goto(url + "/login.html");
+  await gpage
+    .getByText("New learner registration is currently unavailable.", {
+      exact: false,
+    })
+    .waitFor();
+  assert.equal(await gpage.locator(".auth-tabs").isVisible(), false);
+  assert.equal(
+    await gpage
+      .getByRole("link", { name: "university finder without an account" })
+      .getAttribute("href"),
+    "/universities.html",
+  );
   await checkAccessibility(gpage, "Sign in");
+  await gpage.setViewportSize({ width: 320, height: 720 });
+  await gpage.locator("#auth-card").waitFor();
+  await checkAccessibility(gpage, "Sign in mobile 320");
+  await gpage.setViewportSize({ width: 1440, height: 900 });
   await gpage.goto(url + "/");
   await gpage
     .locator('.landing-hero-actions a[href="/universities.html"]')
@@ -341,6 +378,10 @@ try {
   await page.locator("#run-compare").click();
   await page.locator(".comparison-card").nth(1).waitFor();
   assert.equal(await page.locator(".comparison-card").count(), 2);
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    "comparison-results-heading",
+  );
   assert.match(
     await page.locator("#comparison-results").innerText(),
     /Planning estimate from 2027 source/,
@@ -811,6 +852,25 @@ try {
   assert.match(
     await nextPage.locator("#application-page-label").innerText(),
     /Page 1 of 2/,
+  );
+  // The earlier confirmed-mode application is on page two, even though a
+  // page-one tracker fetch would miss it. Requirements must not offer a duplicate.
+  await nextPage.goto(
+    url +
+      "/learner/requirements.html?offeringId=" +
+      nextOffering.UNI_QUAL_ID +
+      "&examTypeId=" +
+      ex.EXAM_TYPE_ID,
+  );
+  await nextPage
+    .getByText("You already submitted an application for this programme in", {
+      exact: false,
+    })
+    .waitFor();
+  assert.equal(await nextPage.locator("#apply").count(), 0);
+  await checkAccessibility(
+    nextPage,
+    "Learner requirements existing application mobile",
   );
   await nextCtx.close();
   assert.equal(errors.length, 0, errors.join("\n"));

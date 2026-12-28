@@ -210,6 +210,34 @@ test("bounded application pages search only in-role records and supply evidence 
         VERIFICATION_STATUS_NAME: "Verified",
       })
     )[0];
+  const requirement = async (acct, offeringId) => {
+    const response = await get(
+      "/api/offerings/" +
+        offeringId +
+        "/requirements?examTypeId=" +
+        exam.EXAM_TYPE_ID,
+      acct,
+    );
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  // The oldest application is on page two. Exact requirements status must
+  // still detect it, but never expose another learner's application.
+  assert.ok(
+    second.applications.some((a) => a.APPLICATION_ID === app.APPLICATION_ID),
+  );
+  assert.equal(
+    (await requirement(learner, app.UNI_QUAL_ID)).alreadyApplied,
+    true,
+  );
+  assert.equal(
+    (await requirement(other, applications[1].UNI_QUAL_ID)).alreadyApplied,
+    false,
+  );
+  assert.equal(
+    (await requirement(other, app.UNI_QUAL_ID)).alreadyApplied,
+    true,
+  );
   const subjectIds = [];
   for (const code of [
     "ENGHL",

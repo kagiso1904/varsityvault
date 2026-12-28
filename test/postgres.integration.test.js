@@ -454,6 +454,43 @@ test(
                 path + " " + (await response.clone().text()),
               );
             }
+            const existing = applicationList.applications.find(
+              (a) => Number(a.ACADEMIC_YEAR) === 2028,
+            );
+            assert.ok(existing);
+            const existingRequirement = await get(
+              "/api/offerings/" +
+                existing.UNI_QUAL_ID +
+                "/requirements?examTypeId=" +
+                exam.EXAM_TYPE_ID,
+              sessionCookie,
+            );
+            assert.equal(existingRequirement.status, 200);
+            assert.equal(
+              (await existingRequirement.json()).alreadyApplied,
+              true,
+            );
+            const unapplied = catalogue.offerings.find(
+              (o) =>
+                !applicationList.applications.some(
+                  (a) =>
+                    Number(a.ACADEMIC_YEAR) === 2028 &&
+                    a.UNI_QUAL_ID === o.UNI_QUAL_ID,
+                ),
+            );
+            assert.ok(unapplied);
+            const unappliedRequirement = await get(
+              "/api/offerings/" +
+                unapplied.UNI_QUAL_ID +
+                "/requirements?examTypeId=" +
+                exam.EXAM_TYPE_ID,
+              sessionCookie,
+            );
+            assert.equal(unappliedRequirement.status, 200);
+            assert.equal(
+              (await unappliedRequirement.json()).alreadyApplied,
+              false,
+            );
             const comparison = await get(
               "/api/offerings/compare?" +
                 new URLSearchParams({
