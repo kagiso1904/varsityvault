@@ -5,6 +5,8 @@ export function learnerAvailability(value) {
       Closed: "Applications closed",
       "Not yet open": "Applications open later",
       Inactive: "Applications unavailable",
+      "Closing time unconfirmed":
+        "Closing time not published — check the university directly",
     }[value] || "Application dates and requirements are not available yet"
   );
 }

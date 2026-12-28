@@ -66,7 +66,12 @@ export function planningChecklist(comparisons) {
       (current
         ? "Staff-reviewed closing date (confirm with institution): "
         : "Planning date only — NOT a confirmed deadline: ") +
-        date(offering.APPLICATION_CLOSING_DATE),
+        date(offering.APPLICATION_CLOSING_DATE) +
+        (current
+          ? config.closingTimeBasis === "official_source"
+            ? " at " + line(config.closingTime) + " SAST"
+            : " (closing time not published; contact university)"
+          : ""),
       "Linked source: " + source(config.source),
       "Configured initial document checklist (confirm additional requirements):",
     );

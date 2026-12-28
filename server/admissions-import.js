@@ -106,7 +106,8 @@ export async function loadAdmissionProfiles(db) {
       );
   }
   const requirements = await db.list("QUALIFICATION_REQUIREMENTS");
-  let preservedStaffReviewed = 0;
+  let preservedStaffReviewed = 0,
+    preservedStaffDrafts = 0;
   for (const { row, offering } of matches) {
     const key = { UNI_QUAL_ID: offering.UNI_QUAL_ID };
     const old = policies.find(
@@ -118,6 +119,10 @@ export async function loadAdmissionProfiles(db) {
       hasCurrentAdmissionSource(previous, offering.APPLICATION_CLOSING_DATE)
     ) {
       preservedStaffReviewed++;
+      continue;
+    }
+    if (previous.staffEditedAt) {
+      preservedStaffDrafts++;
       continue;
     }
     const config = {
@@ -152,7 +157,9 @@ export async function loadAdmissionProfiles(db) {
   return {
     catalogueProfiles: 260,
     existingAdditionalProfiles: matches.filter((m) => m.row.optional).length,
-    totalUpdated: matches.length - preservedStaffReviewed,
+    totalUpdated:
+      matches.length - preservedStaffReviewed - preservedStaffDrafts,
     preservedStaffReviewed,
+    preservedStaffDrafts,
   };
 }

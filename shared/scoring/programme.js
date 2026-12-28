@@ -258,15 +258,16 @@ export function offeringAvailability(config, closingDate, now = new Date()) {
       : String(closingDate || "")
           .trim()
           .slice(0, 10);
-  const valid = (d) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(d) &&
-    !Number.isNaN(Date.parse(d)) &&
-    new Date(d).toISOString().slice(0, 10) === d;
-  const open = config.openingDate;
-  if (!valid(close) || (open && (!valid(open) || open > close)))
-    return "Invalid dates";
-  const time = config.closingTime ?? "23:59";
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return "Invalid closing time";
-  if (open && now < new Date(open + "T00:00:00+02:00")) return "Not yet open";
-  return now >= new Date(close + "T" + time + ":00+02:00") ? "Closed" : "Open";
+  const open = config.sourceOpeningDate;
+  if (now < new Date(open + "T00:00:00+02:00")) return "Not yet open";
+  if (config.closingTimeBasis === "not_published") {
+    const start = new Date(close + "T00:00:00+02:00");
+    const after = new Date(start.getTime() + 86400000);
+    if (now >= after) return "Closed";
+    if (now >= start) return "Closing time unconfirmed";
+    return "Open";
+  }
+  return now >= new Date(close + "T" + config.closingTime + ":00+02:00")
+    ? "Closed"
+    : "Open";
 }

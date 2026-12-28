@@ -1734,7 +1734,7 @@ function qualificationInformation(o, demoOffering = false) {
       <p>
         <strong
           >${hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) ? "Applications close" : "Planning closing date"}</strong
-        ><br />${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}${o.APPLICATION_CLOSING_DATE ? " at " + esc(config.closingTime || "23:59") + " (South Africa)" : ""}
+        ><br />${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}${hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) ? (config.closingTimeBasis === "official_source" ? " at " + esc(config.closingTime) + " (South Africa)" : " · closing time not published") : ""}
       </p>
     </div>
     <p class="notice">
@@ -5075,6 +5075,25 @@ async function accounts() {
 async function offeringAdmin() {
   let editing = null;
   const data = await request("/api/offerings");
+  const reviewState = (item) =>
+    item.config.active === false
+      ? "inactive"
+      : hasCurrentAdmissionSource(item.config, item.APPLICATION_CLOSING_DATE)
+        ? "reviewed"
+        : "pending";
+  const reviewCounts = Object.fromEntries(
+    ["pending", "reviewed", "inactive"].map((state) => [
+      state,
+      data.offerings.filter((item) => reviewState(item) === state).length,
+    ]),
+  );
+  const ordered = [...data.offerings].sort((a, b) =>
+    (a.university + " " + a.qualification).localeCompare(
+      b.university + " " + b.qualification,
+      "en-ZA",
+    ),
+  );
+
   const subjectOptions = catalog.subjects
     .map(
       (subject) => /* HTML */ `
@@ -5087,10 +5106,51 @@ async function offeringAdmin() {
   show(
     title(
       "Programme Requirements",
-      "Manage the score scale, subject requirements, documents and application window for each programme.",
+      "Review the official 2028 source before activating eligibility. Leave genuinely unknown dates or academic minima blank while a programme is pending.",
     ) +
       /* HTML */ `
         <section class="panel">
+          <div class="panel-heading-row">
+            <div>
+              <span class="section-kicker">Source review queue</span>
+              <h2>Programme catalogue</h2>
+              <p>
+                Prior-year profiles remain planning references until reviewed.
+                The queue supports reviewing one programme at a time, without
+                bulk approval.
+              </p>
+            </div>
+          </div>
+          <div class="comparison-grid">
+            <article class="comparison-card">
+              <h3>Needs source review</h3>
+              <p class="score">${reviewCounts.pending}</p>
+            </article>
+            <article class="comparison-card">
+              <h3>Current source attested</h3>
+              <p class="score">${reviewCounts.reviewed}</p>
+            </article>
+            <article class="comparison-card">
+              <h3>Inactive</h3>
+              <p class="score">${reviewCounts.inactive}</p>
+            </article>
+          </div>
+          <div class="fields">
+            <label
+              >Search programme or university<input
+                id="offering-search"
+                type="search"
+                autocomplete="off" /></label
+            ><label
+              >Source state<select id="offering-review-filter">
+                <option value="">All states</option>
+                <option value="pending">Needs source review</option>
+                <option value="reviewed">Current source attested</option>
+                <option value="inactive">Inactive</option>
+              </select></label
+            >
+          </div>
+          <p id="offering-filter-count" class="muted" role="status"></p>
           ${table(
             [
               "University",
@@ -5101,9 +5161,12 @@ async function offeringAdmin() {
               "Closing / planning date",
               "Action",
             ],
-            data.offerings.map(
+            ordered.map(
               (item) => /* HTML */ `
-                <tr>
+                <tr
+                  data-offering-state="${reviewState(item)}"
+                  data-offering-search="${esc((item.university + " " + item.qualification + " " + item.program).toLowerCase())}"
+                >
                   <td>${esc(item.university)}</td>
                   <td>${esc(item.qualification)}</td>
                   <td>${esc(item.program)}</td>
@@ -5114,7 +5177,7 @@ async function offeringAdmin() {
                     ${badge(admissionEvidenceLabel(item.config, item.APPLICATION_CLOSING_DATE))}
                   </td>
                   <td>
-                    ${esc(String(item.APPLICATION_CLOSING_DATE).slice(0, 10))}
+                    ${esc(qualificationDate(item.APPLICATION_CLOSING_DATE))}
                   </td>
                   <td>
                     <button
@@ -5138,7 +5201,14 @@ async function offeringAdmin() {
           )}
         </section>
         <section class="panel">
-          <h2>Add a programme offering</h2>
+          <h2>Add or review a programme offering</h2>
+          <div id="source-review-context" class="notice">
+            <p>
+              Save a pending planning profile if current requirements are not
+              published. Only attest when the exact official 2028 programme
+              rules and dates have been checked.
+            </p>
+          </div>
           <form id="offering-form">
             <div class="fields">
               <label>
@@ -5166,7 +5236,9 @@ async function offeringAdmin() {
               </label>
               <label>
                 Application closing date
-                <input name="closingDate" type="date" required />
+                <input name="closingDate" type="date" /><span class="form-help"
+                  >Leave blank if not published.</span
+                >
               </label>
               <label>
                 Minimum academic score
@@ -5176,8 +5248,9 @@ async function offeringAdmin() {
                   min="0"
                   max="32767"
                   step="1"
-                  required
-                />
+                /><span class="form-help"
+                  >Leave blank if the minimum is unknown.</span
+                >
               </label>
               <label>
                 Final admission APS (optional)
@@ -5208,12 +5281,18 @@ async function offeringAdmin() {
                 </span>
               </label>
               <label>
-                Opening date (optional for existing listings)
-                <input name="openingDate" type="date" />
+                Application opening date
+                <input name="openingDate" type="date" /><span class="form-help"
+                  >Required to attest a current source.</span
+                >
               </label>
               <label>
-                Closing time (South Africa)
-                <input name="closingTime" type="time" value="23:59" />
+                Closing time (South Africa, if published)
+                <input name="closingTime" type="time" /><span class="form-help"
+                  >Leave blank if the university has not published a time.
+                  Internal submissions will not assume a late-night
+                  cutoff.</span
+                >
               </label>
               <label>
                 Offering availability
@@ -5331,16 +5410,15 @@ async function offeringAdmin() {
               </label>
               <label>
                 Official programme source
-                <input
-                  name="source"
-                  type="url"
-                  placeholder="https://"
-                  required
-                />
+                <input name="source" type="url" placeholder="https://" /><span
+                  class="form-help"
+                  >Use the exact official programme source for a 2028
+                  attestation.</span
+                >
               </label>
               <label class="search">
                 Additional selection conditions
-                <input name="notes" required maxlength="400" />
+                <input name="notes" maxlength="400" />
               </label>
               <label class="search">
                 <span>
@@ -5351,8 +5429,10 @@ async function offeringAdmin() {
                   />
                   I manually checked this qualification’s 2028 intake, complete
                   scoring rules, subject and alternative routes, and
-                  opening/closing dates against the official source. This is not
-                  a confirmation from Varsity Vault.
+                  opening/closing dates against the official source. I have
+                  entered a closing time only if officially published. This is a
+                  staff attestation, not independent verification by Varsity
+                  Vault.
                 </span>
               </label>
             </div>
@@ -5377,6 +5457,45 @@ async function offeringAdmin() {
       `,
   );
   const form = document.querySelector("#offering-form");
+  const filterOfferings = () => {
+    const q = document
+      .querySelector("#offering-search")
+      .value.trim()
+      .toLowerCase();
+    const state = document.querySelector("#offering-review-filter").value;
+    let n = 0;
+    document.querySelectorAll("[data-offering-state]").forEach((row) => {
+      row.hidden = Boolean(
+        (q && !row.dataset.offeringSearch.includes(q)) ||
+        (state && row.dataset.offeringState !== state),
+      );
+      if (!row.hidden) n++;
+    });
+    document.querySelector("#offering-filter-count").textContent =
+      n + " of " + data.offerings.length + " programme offerings";
+  };
+  document
+    .querySelector("#offering-search")
+    .addEventListener("input", filterOfferings);
+  document
+    .querySelector("#offering-review-filter")
+    .addEventListener("change", filterOfferings);
+  filterOfferings();
+  const syncVerification = () => {
+    const verify = form.elements.namedItem("verified").checked;
+    for (const field of ["closingDate", "openingDate", "minScore", "source"])
+      form.elements.namedItem(field).required = verify;
+    document.querySelector("#offering-submit").textContent = verify
+      ? "Save staff attestation"
+      : editing === null
+        ? "Save pending offering"
+        : "Save pending review";
+  };
+  form.elements
+    .namedItem("verified")
+    .addEventListener("change", syncVerification);
+  syncVerification();
+
   const syncScoring = () => {
     document.querySelector("#custom-scoring").hidden =
       form.elements.scoringMode.value === "standard";
@@ -5498,7 +5617,7 @@ async function offeringAdmin() {
     const b = Object.fromEntries(new FormData(form));
     b.universityId = Number(b.universityId);
     b.intake = 2028;
-    b.minScore = Number(b.minScore);
+    b.minScore = b.minScore === "" ? null : Number(b.minScore);
     b.finalMinScore = b.finalMinScore === "" ? null : Number(b.finalMinScore);
     for (const key of ["minEnglish", "minMath"])
       b[key] = b[key] === "" ? null : Number(b[key]);
@@ -5604,13 +5723,19 @@ async function offeringAdmin() {
         universityId: item.UNIVERSITY_ID,
         name: item.qualification,
         program: item.program || "Undergraduate",
-        closingDate: String(item.APPLICATION_CLOSING_DATE).slice(0, 10),
+        closingDate: item.APPLICATION_CLOSING_DATE
+          ? String(item.APPLICATION_CLOSING_DATE).slice(0, 10)
+          : "",
         minScore: item.config.minScore ?? "",
         finalMinScore: item.config.finalMinScore ?? "",
         minEnglish: item.config.minEnglish ?? "",
         minMath: item.config.minMath ?? "",
         openingDate: item.config.openingDate || "",
-        closingTime: item.config.closingTime || "23:59",
+        closingTime:
+          item.config.closingTimeBasis === "official_source" ||
+          item.config.staffEditedAt
+            ? item.config.closingTime || ""
+            : "",
         active: item.config.active === false ? "no" : "yes",
         scoringMode: item.config.scoring?.mode || "standard",
         scoreLabel: item.config.scoring?.label || "Academic score",
@@ -5658,16 +5783,23 @@ async function offeringAdmin() {
       syncScoring();
       if (item.config.requirementsImport)
         feedback(
-          "This imported profile retains its advanced scoring and alternative subject routes when you save basic details.",
+          "This imported profile retains advanced scoring and routes. If the official rules differ, keep it pending and arrange a technical policy update before attesting.",
         );
       const required = new Set(item.config.requiredCodes || []);
       for (const option of form.elements.namedItem("requiredCodes").options)
         option.selected = required.has(option.value);
       form.elements.namedItem("verified").checked = false; // require a fresh attestation on every edit
+      const source = safeHttps(item.config.source);
+      document.querySelector("#source-review-context").innerHTML =
+        `<h3>${esc(item.qualification)}</h3><p><strong>${esc(admissionEvidenceLabel(item.config, item.APPLICATION_CLOSING_DATE))}</strong></p>
+        ${item.config.sourceEdition ? "<p>Reference: " + esc(item.config.sourceEdition) + "</p>" : ""}
+        <p>${hasCurrentAdmissionSource(item.config, item.APPLICATION_CLOSING_DATE) ? "Current staff-reviewed window" : "Earlier reference window"}: ${esc(qualificationDate(item.config.sourceOpeningDate))} to ${esc(qualificationDate(item.config.sourceClosingDate))}. Confirm actual 2028 dates; do not copy projected dates automatically.</p>
+        ${source ? '<a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Open linked source</a>' : ""}
+        ${item.config.requirementsImport ? "<p>Imported advanced scoring rules are preserved. If they differ from the official 2028 rules, do not attest until a technical update has been reviewed.</p>" : ""}`;
+      syncVerification();
       form.elements.namedItem("name").readOnly = true;
       form.elements.namedItem("program").readOnly = true;
-      document.querySelector("#offering-submit").textContent =
-        "Update offering";
+      syncVerification();
       document.querySelector("#offering-cancel").hidden = false;
       form.scrollIntoView?.({ block: "start", behavior: "smooth" });
     }),
@@ -5679,7 +5811,9 @@ async function offeringAdmin() {
     syncScoring();
     form.elements.namedItem("name").readOnly = false;
     form.elements.namedItem("program").readOnly = false;
-    document.querySelector("#offering-submit").textContent = "Save offering";
+    syncVerification();
+    document.querySelector("#source-review-context").innerHTML =
+      "<p>Save a pending planning profile if current requirements are not published. Only attest after reviewing the exact official 2028 rules and dates.</p>";
     document.querySelector("#offering-cancel").hidden = true;
   });
 }

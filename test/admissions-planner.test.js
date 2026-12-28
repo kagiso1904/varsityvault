@@ -45,7 +45,11 @@ const source = {
   approvalBasis: "manual_source_attestation",
   calendarBasis: "official_source",
   sourceClosingDate: close,
+  sourceOpeningDate: "2027-04-01",
   openingDate: "2027-04-01",
+  closingTime: null,
+  sourceClosingTime: null,
+  closingTimeBasis: "not_published",
   active: true,
 };
 test("all imported configured profiles disclose their provenance and cannot open an application", () => {
@@ -97,6 +101,25 @@ test("projection can inform planning but never qualify; explicit current staff a
     offeringAvailability(source, close, new Date("2027-10-01T12:00:00Z")),
     "Closed",
   );
+  assert.equal(
+    offeringAvailability(source, close, new Date("2027-09-30T08:00:00Z")),
+    "Closing time unconfirmed",
+  );
+  const exact = {
+    ...source,
+    closingTimeBasis: "official_source",
+    sourceClosingTime: "17:00",
+    closingTime: "17:00",
+  };
+  assert.equal(
+    offeringAvailability(exact, close, new Date("2027-09-30T14:59:00Z")),
+    "Open",
+  );
+  assert.equal(
+    offeringAvailability(exact, close, new Date("2027-09-30T15:00:00Z")),
+    "Closed",
+  );
+
   assert.equal(
     assessSubjects(records(80), null, {
       ...source,
@@ -381,6 +404,95 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     0,
     "comparison must not create an application",
   );
+  const writeOffering = (path, method, body) =>
+    fetch("http://127.0.0.1:" + server.address().port + path, {
+      method,
+      headers: {
+        cookie: adminCookie,
+        "x-csrf-token": "test",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const draft = {
+    universityId: university.UNIVERSITY_ID,
+    name: "Unpublished test programme",
+    program: "Undergraduate",
+    intake: 2028,
+    verified: false,
+    minScore: null,
+    source: null,
+    openingDate: null,
+    closingDate: null,
+    closingTime: null,
+    scoring: null,
+    subjectGroups: [],
+  };
+  const created = await writeOffering("/api/admin/offerings", "POST", draft);
+  assert.equal(created.status, 200, await created.clone().text());
+  const createdId = (await created.json()).offeringId;
+  const pending = (
+    await db.list("security.Policies", { UNI_QUAL_ID: createdId })
+  )[0];
+  const pendingConfig = JSON.parse(pending.PAYLOAD);
+  assert.equal(pendingConfig.minScore, null);
+  assert.equal(pendingConfig.source, null);
+  assert.equal(pendingConfig.closingDate, null);
+  assert.equal(pendingConfig.closingTime, null);
+  assert.ok(pendingConfig.staffEditedAt);
+  const endpoint = "/api/admin/offerings/" + createdId;
+  assert.equal(
+    (await writeOffering(endpoint, "PATCH", { ...draft, verified: true }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await writeOffering(endpoint, "PATCH", {
+        ...draft,
+        verified: true,
+        source: "https://university.example/2028",
+        minScore: 18,
+        closingDate: close,
+      })
+    ).status,
+    400,
+  );
+  const attestation = await writeOffering(endpoint, "PATCH", {
+    ...draft,
+    verified: true,
+    source: "https://university.example/2028",
+    minScore: 18,
+    openingDate: "2027-04-01",
+    closingDate: close,
+  });
+  assert.equal(attestation.status, 200, await attestation.clone().text());
+  const reviewed = JSON.parse(
+    (await db.list("security.Policies", { UNI_QUAL_ID: createdId }))[0].PAYLOAD,
+  );
+  assert.equal(reviewed.closingTimeBasis, "not_published");
+  assert.equal(reviewed.sourceClosingTime, null);
+  assert.equal(hasCurrentAdmissionSource(reviewed, close), true);
+  assert.ok(
+    !(await db.dashboardOfferings({ unverified: true, limit: 20 })).some(
+      (row) => row.UNI_QUAL_ID === createdId,
+    ),
+  );
+  const reopened = await writeOffering(endpoint, "PATCH", {
+    ...draft,
+    verified: false,
+  });
+  assert.equal(reopened.status, 200);
+  const cleared = JSON.parse(
+    (await db.list("security.Policies", { UNI_QUAL_ID: createdId }))[0].PAYLOAD,
+  );
+  assert.equal(hasCurrentAdmissionSource(cleared, null), false);
+  assert.equal(cleared.attestedAt, null);
+  assert.ok(
+    (await db.dashboardOfferings({ unverified: true, limit: 20 })).some(
+      (row) => row.UNI_QUAL_ID === createdId,
+    ),
+  );
   for (const path of [
     "/assets/js/review.js",
     "/assets/js/portals.js",
@@ -428,9 +540,31 @@ test("bundled catalogue reload preserves current staff-attested data", async (t)
     { UNI_QUAL_ID: item.UNI_QUAL_ID },
     { APPLICATION_CLOSING_DATE: close },
   );
+  const second = (await db.list("UNI_QUALIFICATIONS"))[1];
+  const staffDraft = {
+    ...profiles[1].config,
+    status: "pending",
+    staffEditedAt: "2026-12-28T08:00:00Z",
+    minScore: null,
+    source: null,
+  };
+  await db.update(
+    "security.Policies",
+    { UNI_QUAL_ID: second.UNI_QUAL_ID },
+    { PAYLOAD: JSON.stringify(staffDraft) },
+  );
   const imported = await db.tx(loadAdmissionProfiles);
   assert.equal(imported.preservedStaffReviewed, 1);
-  assert.equal(imported.totalUpdated, 259);
+  assert.equal(imported.totalUpdated, 258);
+  assert.equal(imported.preservedStaffDrafts, 1);
+  assert.deepEqual(
+    JSON.parse(
+      (
+        await db.list("security.Policies", { UNI_QUAL_ID: second.UNI_QUAL_ID })
+      )[0].PAYLOAD,
+    ),
+    staffDraft,
+  );
   const after = (
     await db.list("security.Policies", { UNI_QUAL_ID: item.UNI_QUAL_ID })
   )[0];

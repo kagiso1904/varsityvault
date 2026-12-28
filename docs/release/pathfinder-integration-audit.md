@@ -12,7 +12,7 @@ its Supabase project and all user databases remain untouched.
 | --- | --- |
 | Guest discovery | A responsive, searchable directory of the 26 bundled South African university profiles and 260 programme planning references, with province and institution filters. Its static public API excludes staff drafts, learner records and synthetic database rows. |
 | Personal planning | Compare two or three programmes against one saved exam snapshot, respecting each programme's exact configured scoring scale and subject rules. Show score gaps, missing files, unverified files and linked sources. Shortlist choices stay in the current tab; a downloadable checklist contains only public programme references and generic document types. |
-| Admissions truthfulness | All 261 bundled profiles had configured 2028 dates and older or unspecified source years. They remain useful for planning, not official application deadlines or confirmed eligibility. A current source requires explicit authorized staff attestation and a matching recorded deadline. Reimport never overwrites a valid current attestation. |
+| Admissions truthfulness | All 261 bundled profiles had configured 2028 dates and older or unspecified source years. They remain useful for planning, not official application deadlines or confirmed eligibility. A searchable staff review queue distinguishes pending/reviewed/inactive source states. Unknown minima, dates and links can remain blank; current attestation requires official source, score and opening/closing dates, and READY scoring rules. An unpublished closing time is not fabricated: on the closing date the internal platform conservatively asks the learner to check the university directly. Reimport preserves both reviewed sources and manual pending drafts. |
 | Exam precedence | A learner's most recent exam milestone takes precedence, even when incomplete or lower than previous marks. No mixing of marks between examinations. Deterministic tie-breaking and required subject-group checks improve the existing policy engine. |
 | Student and teacher UX | Learner internal application cards and timelines show the next step; teacher guidance shows latest milestone, verified document counts and internal applications, with school-scoped links. Unsaved marks stay in the current tab, with sign-out warning and safe migration of a legacy draft. |
 | Role privacy | A university representative cannot see an application's learner identity or evidence before career educator screening. Later access is restricted to the assigned university, workflow stage, complete verified exam evidence and relevant verified files. Timeline bindings expose version metadata instead of raw marks. Career educator screening requires the current evidence-review token. |
@@ -30,12 +30,12 @@ available in the authenticated workspace.
 - Node.js 24: syntax checks, regression tests and diff checks passed.
 - Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **19/19
   tests passed**, including real schema initialization, account/role scope,
-  application screening and stale-evidence rejection, and disabled public
+  application screening and stale-evidence rejection, unknown-source draft/attestation transitions, and disabled public
   registration and upload endpoints.
 - Browser regression using fresh synthetic in-memory records passed guest
   searches/filters, learner comparison, shortlist download, responsive layout,
   keyboard navigation, privacy-preserving drafts, internal application
-  tracking, teacher screening and the representative evidence boundary. Run
+  tracking, teacher screening, the representative evidence boundary and staff source review. Run
   the optional `npm run test:browser` in a local test environment.
 - All academic and identity fixtures were isolated from external systems.
 

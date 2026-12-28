@@ -1,3 +1,14 @@
+export function admissionDateValid(value) {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  );
+}
+export function admissionTimeValid(value) {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
 // A configured planning profile is not proof of an officially published intake.
 export function hasCurrentAdmissionSource(
   config = {},
@@ -18,10 +29,17 @@ export function hasCurrentAdmissionSource(
     typeof config.source === "string" &&
     config.source.startsWith("https://") &&
     Number.isFinite(config.minScore) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(config.sourceClosingDate || "") &&
-    Number.isFinite(Date.parse(config.sourceClosingDate)) &&
-    new Date(config.sourceClosingDate).toISOString().slice(0, 10) ===
-      config.sourceClosingDate &&
+    (!config.scoring || config.scoring.status === "READY") &&
+    admissionDateValid(config.sourceClosingDate) &&
+    admissionDateValid(config.sourceOpeningDate) &&
+    config.openingDate === config.sourceOpeningDate &&
+    config.sourceOpeningDate <= config.sourceClosingDate &&
+    ((config.closingTimeBasis === "official_source" &&
+      admissionTimeValid(config.closingTime) &&
+      config.sourceClosingTime === config.closingTime) ||
+      (config.closingTimeBasis === "not_published" &&
+        config.closingTime == null &&
+        config.sourceClosingTime == null)) &&
     (closingDate === undefined || close === config.sourceClosingDate)
   );
 }

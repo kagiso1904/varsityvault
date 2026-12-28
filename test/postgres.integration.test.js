@@ -207,6 +207,89 @@ test(
               state.actionQueue.length > 0 &&
                 state.actionQueue.every((x) => x.status === "pending"),
             );
+            const academic = await (
+              await get("/api/catalog", sessionCookie)
+            ).json();
+            const draft = {
+              universityId: academic.universities[0].UNIVERSITY_ID,
+              name: "Unpublished source test",
+              program: "Undergraduate",
+              intake: 2028,
+              verified: false,
+              minScore: null,
+              source: null,
+              openingDate: null,
+              closingDate: null,
+              closingTime: null,
+              scoring: null,
+              subjectGroups: [],
+            };
+            const created = await post("/api/admin/offerings", draft, {
+              cookie: sessionCookie,
+              "x-csrf-token": session.csrf,
+            });
+            assert.equal(created.status, 200, await created.clone().text());
+            const createdId = (await created.json()).offeringId;
+            const row = (
+              await store.list("UNI_QUALIFICATIONS", { UNI_QUAL_ID: createdId })
+            )[0];
+            assert.equal(row.APPLICATION_CLOSING_DATE, null);
+            const config = JSON.parse(
+              (
+                await store.list("security.Policies", {
+                  UNI_QUAL_ID: createdId,
+                })
+              )[0].PAYLOAD,
+            );
+            assert.equal(config.minScore, null);
+            const update = (body) =>
+              fetch(base + "/api/admin/offerings/" + createdId, {
+                method: "PATCH",
+                headers: {
+                  cookie: sessionCookie,
+                  "x-csrf-token": session.csrf,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify(body),
+              });
+            assert.equal(
+              (await update({ ...draft, verified: true })).status,
+              400,
+            );
+            const reviewed = await update({
+              ...draft,
+              verified: true,
+              minScore: 18,
+              source: "https://university.example/2028",
+              openingDate: "2027-04-01",
+              closingDate: "2027-09-30",
+            });
+            assert.equal(reviewed.status, 200, await reviewed.clone().text());
+            const attested = JSON.parse(
+              (
+                await store.list("security.Policies", {
+                  UNI_QUAL_ID: createdId,
+                })
+              )[0].PAYLOAD,
+            );
+            assert.equal(attested.closingTimeBasis, "not_published");
+            const closing = await store.dashboardOfferings({
+              closingFrom: "2027-09-29",
+              closingTo: "2027-10-01",
+              limit: 20,
+            });
+            assert.ok(closing.some((x) => x.UNI_QUAL_ID === createdId));
+            assert.equal((await update(draft)).status, 200);
+            assert.equal(
+              (
+                await store.dashboardOfferings({
+                  closingFrom: "2027-09-29",
+                  closingTo: "2027-10-01",
+                  limit: 20,
+                })
+              ).some((x) => x.UNI_QUAL_ID === createdId),
+              false,
+            );
           }
           const forbidden = await post(
             "/api/auth/logout",

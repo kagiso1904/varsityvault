@@ -59,6 +59,15 @@ const representative = await db.createPerson(
   { type: "R", universityId: university.UNIVERSITY_ID },
 );
 const representativeToken = await session(representative);
+const administrator = await db.createPerson(
+  {
+    FIRST_NAME: "Test",
+    LAST_NAME: "Administrator",
+    EMAIL: "admin@example.test",
+  },
+  { type: "A", schoolId: school.SCHOOL_ID },
+);
+const administratorToken = await session(administrator);
 
 const prog = await db.insert("PROGRAMS", { PROGRAM_NAME: "Test study area" });
 for (let n of [1, 2, 3]) {
@@ -413,8 +422,68 @@ try {
   );
   assert.equal(errors.length, 0, errors.join("\n"));
   await rctx.close();
+  const actx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  await actx.addCookies([
+    { name: "vv_session", value: administratorToken, url },
+  ]);
+  const ap = await actx.newPage();
+  ap.on("pageerror", (e) => errors.push(e.message));
+  await ap.goto(url + "/admin/offerings.html");
+  await ap.locator("#offering-filter-count").waitFor();
+  assert.match(
+    await ap.locator("#offering-filter-count").innerText(),
+    /3 of 3/,
+  );
+  await ap.locator("#offering-search").fill("qualification 2");
+  assert.match(
+    await ap.locator("#offering-filter-count").innerText(),
+    /1 of 3/,
+  );
+  await ap.locator("[data-edit-offering]:visible").click();
+  assert.match(
+    await ap.locator("#source-review-context").innerText(),
+    /Planning estimate/,
+  );
+  assert.equal(await ap.locator('input[name="closingTime"]').inputValue(), "");
+  await ap.locator("#offering-cancel").click();
+  await ap.locator('input[name="name"]').fill("Unpublished test programme");
+  await ap.locator('input[name="program"]').fill("Undergraduate");
+  await ap.getByRole("button", { name: "Save pending offering" }).click();
+  await ap.waitForFunction(() =>
+    document
+      .querySelector("#offering-filter-count")
+      ?.textContent.includes("4 of 4"),
+  );
+  await ap.locator("#offering-search").fill("Unpublished test programme");
+  await ap.locator("[data-edit-offering]:visible").click();
+  assert.equal(await ap.locator('input[name="closingDate"]').inputValue(), "");
+  assert.equal(await ap.locator('input[name="minScore"]').inputValue(), "");
+  await ap.locator('input[name="verified"]').check();
+  assert.equal(
+    await ap.locator("#offering-form").evaluate((form) => form.checkValidity()),
+    false,
+  );
+  await ap.locator('input[name="source"]').fill("https://example.test/2028");
+  await ap.locator('input[name="openingDate"]').fill("2027-04-01");
+  await ap.locator('input[name="closingDate"]').fill("2027-09-30");
+  await ap.locator('input[name="minScore"]').fill("18");
+  await ap.getByRole("button", { name: "Save staff attestation" }).click();
+  await ap.waitForFunction(() =>
+    document
+      .querySelector("#feedback")
+      ?.textContent.includes("Programme offering saved"),
+  );
+  await ap.locator("#offering-review-filter").selectOption("reviewed");
+  assert.match(
+    await ap.locator("#offering-filter-count").innerText(),
+    /1 of 4/,
+  );
+  assert.equal(errors.length, 0, errors.join("\n"));
+  await actx.close();
   console.log(
-    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening and representative evidence scope",
+    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening, representative evidence scope and staff source review",
   );
 } finally {
   await browser?.close();

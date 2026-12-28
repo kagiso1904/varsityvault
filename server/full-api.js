@@ -66,6 +66,8 @@ import {
 import {
   admissionEvidenceLabel,
   hasCurrentAdmissionSource,
+  admissionDateValid,
+  admissionTimeValid,
 } from "../shared/scoring/provenance.js";
 import { latestMilestone } from "../shared/scoring/milestones.js";
 import { assessSubjects, curriculum } from "../shared/scoring/subjects.js";
@@ -3221,34 +3223,58 @@ export function fullApi(
       university = await one(db, "UNIVERSITIES", {
         UNIVERSITY_ID: id(b.universityId),
       });
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(b.closingDate) ||
-      Number.isNaN(Date.parse(b.closingDate)) ||
-      new Date(b.closingDate).toISOString().slice(0, 10) !== b.closingDate ||
-      b.intake !== 2028
-    )
-      throw bad("Use a valid closing date and the 2028 intake.");
-    if (
-      !Number.isInteger(b.minScore) ||
-      b.minScore < 0 ||
-      b.minScore > (b.scoring ? 32767 : 42) ||
-      (!b.scoring && !Number.isInteger(b.minScore))
-    )
-      throw bad(
-        "Use a whole-number minimum: 0–42 for standard APS, or 0–32767 for a custom score.",
-      );
-    httpsUrl(b.source, "Programme source");
+    if (b.intake !== 2028) throw bad("Use the 2028 intake.");
     for (const key of ["verified", "active"])
       if (b[key] !== undefined && typeof b[key] !== "boolean")
         throw bad(key + " must be true or false.");
+    const attesting = b.verified === true;
+    // A pending source may legitimately have no confirmed dates or score.
+    // Do not force staff to invent values to save a planning draft.
+    b.closingDate =
+      b.closingDate === "" || b.closingDate == null ? null : b.closingDate;
+    b.openingDate =
+      b.openingDate === "" || b.openingDate == null ? null : b.openingDate;
+    b.closingTime =
+      b.closingTime === "" || b.closingTime == null ? null : b.closingTime;
+    b.source =
+      b.source === "" || b.source == null
+        ? null
+        : httpsUrl(b.source, "Programme source");
+    if (b.minScore == null) b.minScore = null;
+    if (
+      (b.closingDate !== null && !admissionDateValid(b.closingDate)) ||
+      (b.openingDate !== null && !admissionDateValid(b.openingDate)) ||
+      (b.openingDate && b.closingDate && b.openingDate > b.closingDate)
+    )
+      throw bad(
+        "Enter valid application dates, with opening on or before closing.",
+      );
+    if (
+      b.closingTime !== null &&
+      (!b.closingDate || !admissionTimeValid(b.closingTime))
+    )
+      throw bad("Closing time must use HH:MM and requires a closing date.");
+    if (
+      attesting &&
+      (!b.source || !b.closingDate || !b.openingDate || b.minScore == null)
+    )
+      throw bad(
+        "Confirm the official source, opening and closing dates, and academic minimum before attesting 2028 requirements.",
+      );
+    if (
+      b.minScore !== null &&
+      (!Number.isInteger(b.minScore) || b.minScore < 0 || b.minScore > 32767)
+    )
+      throw bad(
+        "Use a whole-number minimum from 0–32767, or leave it unknown while pending.",
+      );
     if (
       b.finalMinScore != null &&
       (!Number.isFinite(b.finalMinScore) ||
         b.finalMinScore < 0 ||
-        b.finalMinScore > (b.scoring ? 32767 : 42) ||
-        (!b.scoring && !Number.isInteger(b.finalMinScore)))
+        b.finalMinScore > 32767)
     )
-      throw bad("Final APS must be a whole number between 0 and 42.");
+      throw bad("Final academic score must be between 0 and 32767.");
     for (const k of ["minEnglish", "minMath"])
       if (
         b[k] != null &&
@@ -3317,6 +3343,16 @@ export function fullApi(
     } catch (error) {
       throw bad(error.message);
     }
+    if (!scoring && b.minScore !== null && b.minScore > 42)
+      throw bad("Standard APS minimum cannot exceed 42.");
+    if (
+      !scoring &&
+      b.finalMinScore != null &&
+      (!Number.isInteger(b.finalMinScore) || b.finalMinScore > 42)
+    )
+      throw bad("Standard final APS must be a whole number from 0–42.");
+    if (attesting && scoring && scoring.status !== "READY")
+      throw bad("The configured scoring rules still require technical review.");
     const requiredDocumentIds = b.requiredDocumentIds ?? [];
     const types = await db.list("DOCUMENT_TYPES");
     if (
@@ -3332,18 +3368,6 @@ export function fullApi(
       throw bad(
         "Choose existing submission document types; final certificates cannot be required before a provisional offer.",
       );
-    if (
-      b.openingDate &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(b.openingDate) ||
-        Number.isNaN(Date.parse(b.openingDate)) ||
-        new Date(b.openingDate).toISOString().slice(0, 10) !== b.openingDate ||
-        b.openingDate > b.closingDate)
-    )
-      throw bad(
-        "Opening date must be valid and on or before the closing date.",
-      );
-    if (b.closingTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.closingTime))
-      throw bad("Closing time must use HH:MM.");
     let o;
     if (req.params.id) {
       o = await one(db, "UNI_QUALIFICATIONS", {
@@ -3375,12 +3399,14 @@ export function fullApi(
     const config = {
       ...previousConfig,
       intake: 2028,
-      status: b.verified === true ? "verified" : "pending",
-      ...(b.verified === true
+      status: attesting ? "verified" : "pending",
+      staffEditedAt: new Date().toISOString(),
+      ...(attesting
         ? {
             sourceAcademicYear: 2028,
             sourceOpeningDate: b.openingDate || null,
             sourceClosingDate: b.closingDate,
+            sourceClosingTime: b.closingTime,
             sourceEdition: "2028 source reviewed by authorized staff",
             approvalBasis: "manual_source_attestation",
             calendarBasis: "official_source",
@@ -3398,8 +3424,25 @@ export function fullApi(
       scoring,
       subjectGroups,
       requiredDocumentIds: [...new Set(requiredDocumentIds)],
-      openingDate: b.openingDate || null,
-      closingTime: b.closingTime || "23:59",
+      openingDate: b.openingDate,
+      closingDate: b.closingDate,
+      closingTime: b.closingTime,
+      closingTimeBasis: attesting
+        ? b.closingTime
+          ? "official_source"
+          : "not_published"
+        : "unconfirmed",
+      ...(!attesting
+        ? {
+            attestedAt: null,
+            ...(previousConfig.attestedAt
+              ? {
+                  sourceEdition:
+                    "Previous staff review retained for reference — new approval pending",
+                }
+              : {}),
+          }
+        : {}),
       active: b.active !== false,
       reusablePolicyId: reusablePolicy?.key || null,
       reusablePolicyVersion: reusablePolicy?.version || null,
