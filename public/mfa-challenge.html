@@ -24,15 +24,17 @@
       <p class="eyebrow">ADMINISTRATOR SIGN IN</p>
       <h1>Verify it’s you</h1>
       <p class="account-security-intro">
-        Enter the six-digit code from your authenticator app, or use one of your saved recovery
-        codes.
+        Enter the six-digit code from your authenticator app, or use one of your
+        saved recovery codes.
       </p>
-      <form id="mfa-form" class="account-security-form">
+      <form method="post" id="mfa-form" class="account-security-form">
         <label>
           Verification code
           <input
             name="code"
-            inputmode="numeric"
+            inputmode="text"
+            autocapitalize="off"
+            spellcheck="false"
             autocomplete="one-time-code"
             required
             maxlength="32"

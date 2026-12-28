@@ -24,13 +24,19 @@
       <p class="eyebrow">ADMINISTRATOR SECURITY</p>
       <h1>Protect your administrator account</h1>
       <p class="account-security-intro">
-        Adding an authenticator app is optional. You can return to the administrator workspace
-        without enabling MFA. Save the recovery codes shown at the end if you choose to enable it.
+        Adding an authenticator app is optional. You can return to the
+        administrator workspace without enabling MFA. Save the recovery codes
+        shown at the end if you choose to enable it.
       </p>
-      <form id="mfa-start" class="account-security-form">
+      <form method="post" id="mfa-start" class="account-security-form" hidden>
         <label>
           Current password
-          <input name="currentPassword" type="password" autocomplete="current-password" required />
+          <input
+            name="currentPassword"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
         </label>
         <button type="submit">Start MFA setup</button>
       </form>
@@ -41,7 +47,7 @@
           <summary>Manual setup details</summary>
           <code id="mfa-uri"></code>
         </details>
-        <form id="mfa-confirm" class="account-security-form">
+        <form method="post" id="mfa-confirm" class="account-security-form">
           <label>
             Authenticator code
             <input
@@ -54,19 +60,32 @@
           </label>
           <button type="submit">Enable MFA</button>
         </form>
+        <button id="mfa-restart" type="button" class="secondary">
+          Restart setup
+        </button>
       </section>
       <section id="recovery-section" hidden>
         <h2>Save your recovery codes</h2>
-        <p>Each code works once. Store them somewhere separate from your password.</p>
+        <p>
+          Each code works once. Store them somewhere separate from your
+          password.
+        </p>
         <pre id="recovery-codes"></pre>
-        <button id="finish-mfa" type="button">Continue to administrator workspace</button>
+        <button id="finish-mfa" type="button">
+          Continue to administrator workspace
+        </button>
       </section>
       <p id="feedback" role="status" class="account-security-feedback"></p>
-      <a href="/admin/overview.html" class="inline-link">
+      <a id="mfa-skip" href="/admin/overview.html" class="inline-link" hidden>
         Skip for now and go to administrator workspace
       </a>
       <br />
-      <a href="/login.html" class="inline-link">Sign out and return to sign in</a>
+      <button id="mfa-signout" type="button" class="secondary" hidden>
+        Sign out and return to sign in
+      </button>
+      <a id="mfa-return" href="/login.html" class="inline-link"
+        >Return to sign-in page</a
+      >
       <small>2028 university entry</small>
     </main>
   </body>

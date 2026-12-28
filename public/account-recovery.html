@@ -23,21 +23,40 @@
       <p class="eyebrow">ACCOUNT ACCESS</p>
       <h1>Recover your account</h1>
       <p class="account-security-intro">
-        Use the email address on your account. We’ll send instructions if an account matches.
+        Use the email address on your account. We’ll send instructions if an
+        account matches.
       </p>
-      <form id="reset-request" class="account-security-form">
+      <form method="post" id="reset-request" class="account-security-form">
         <label>
           Email address
-          <input type="email" name="email" required maxlength="255" autocomplete="email" />
+          <input
+            type="email"
+            name="email"
+            required
+            maxlength="255"
+            autocomplete="email"
+          />
         </label>
         <button type="submit">Send password reset link</button>
       </form>
-      <form id="verification-request" class="account-security-form">
+      <form
+        method="post"
+        id="verification-request"
+        class="account-security-form"
+      >
         <label>
           Need to verify your email?
-          <input type="email" name="email" required maxlength="255" autocomplete="email" />
+          <input
+            type="email"
+            name="email"
+            required
+            maxlength="255"
+            autocomplete="email"
+          />
         </label>
-        <button class="secondary" type="submit">Resend verification link</button>
+        <button class="secondary" type="submit">
+          Resend verification link
+        </button>
       </form>
       <p id="feedback" role="status" class="account-security-feedback"></p>
       <a href="/login.html" class="inline-link">Return to sign in</a>

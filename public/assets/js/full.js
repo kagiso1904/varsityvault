@@ -622,7 +622,7 @@ async function login() {
             </button>
           </div>
           <div id="auth-login-panel" role="region" aria-labelledby="auth-title">
-            <form id="login" class="auth-form">
+            <form method="post" id="login" class="auth-form">
               <label>
                 Email or username
                 <input
@@ -672,7 +672,7 @@ async function login() {
             aria-labelledby="auth-tab-register"
             hidden
           >
-            <form id="register" class="auth-form">
+            <form method="post" id="register" class="auth-form">
               <div class="auth-name-fields">
                 <label>
                   First name
@@ -970,7 +970,7 @@ async function profile() {
                 `
               : ""
           }
-          <form id="profile">
+          <form method="post" id="profile">
             <div class="fields">
               <label>
                 First name
@@ -1062,7 +1062,7 @@ async function profile() {
     /* HTML */ `
       <section class="panel">
         <h2>Change password</h2>
-        <form id="password-change">
+        <form method="post" id="password-change">
           <div class="fields">
             <label>
               Current password
@@ -2851,7 +2851,7 @@ async function documentsPage() {
           ${
             user.role === "learner" && documentUploads
               ? /* HTML */ `
-                  <form id="upload">
+                  <form method="post" id="upload">
                     <div class="fields">
                       <label>
                         Document type
@@ -3018,7 +3018,7 @@ async function prospectuses() {
             ? /* HTML */ `
                 <section class="panel">
                   <h2>Upload a prospectus</h2>
-                  <form id="prospectus-upload">
+                  <form method="post" id="prospectus-upload">
                     <div class="fields">
                       <label>
                         PDF prospectus
@@ -3566,7 +3566,7 @@ async function applicationsPage() {
       ${
         review.actions.length
           ? `
-        <form id="application-decision" class="decision-form">
+        <form method="post" id="application-decision" class="decision-form">
           <h3>Update application status</h3>
           <label>Next status
             <select id="decision-status" name="status" required>
@@ -4329,7 +4329,7 @@ async function directory() {
             </label>
           </div>
           <div id="managed-directory"></div>
-          <form id="directory-form">
+          <form method="post" id="directory-form">
             <div class="fields" id="directory-fields"></div>
             <div class="actions">
               <button id="directory-submit">Save record</button>
@@ -4667,7 +4667,7 @@ async function academicRecords() {
     area.innerHTML =
       "<h2>" +
       (editing === null ? "Add record" : "Edit record") +
-      '</h2><form id="record-form"><div class="fields">' +
+      '</h2><form method="post" id="record-form"><div class="fields">' +
       fields
         .map((c) => {
           const value = row?.[c.name] ?? "";
@@ -4964,7 +4964,7 @@ async function accounts() {
             Removing access below disables sign-in but preserves the person's
             application and audit records.
           </p>
-          <form id="person-update">
+          <form method="post" id="person-update">
             <input type="hidden" name="personId" />
             <div class="fields">
               <label>
@@ -5019,7 +5019,7 @@ async function accounts() {
         </section>
         <section class="panel">
           <h2>Create an account</h2>
-          <form id="account">
+          <form method="post" id="account">
             <div class="fields">
               <label>
                 First name
@@ -5274,7 +5274,7 @@ async function accounts() {
       /* HTML */ `
         <section class="panel">
           <h2>Enable sign-in for an existing database person</h2>
-          <form id="link-account">
+          <form method="post" id="link-account">
             <div class="fields">
               <label>
                 Existing person
@@ -5457,7 +5457,7 @@ async function offeringAdmin() {
               rules and dates have been checked.
             </p>
           </div>
-          <form id="offering-form">
+          <form method="post" id="offering-form">
             <div class="fields">
               <label>
                 University

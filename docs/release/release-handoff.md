@@ -53,10 +53,10 @@ inventing criteria or dates.
 
 | Check | Result |
 | --- | --- |
-| Tests | 41/41 with a fresh isolated PostgreSQL 17.12 `_test` database; all synthetic records local only. |
-| Full local browser | Guest discovery, mobile journey, learner comparison, private drafts, exact already-applied readiness beyond tracker page one, teacher guidance, evidence boundaries, staff source review and an explicitly confirmed internal application covered. |
+| Tests | 45/45 with a fresh isolated PostgreSQL 17.12 `_test` database; all synthetic records local only. |
+| Full local browser | Guest discovery, mobile journey, learner comparison, private drafts, exact already-applied readiness beyond tracker page one, teacher guidance, evidence boundaries, staff source review, an explicitly confirmed internal application and optional administrator MFA covered. |
 | Static local browser | Search, source labels, narrow-screen shortlist, exact shared-reference links, malformed link recovery and downloadable public checklist; no API calls, real account or external network data requests. |
-| Accessibility | Twenty-one full-app states and four static states, strict local axe-core WCAG 2.1 AA checks, zero reported findings. Viewport-fit assertions, keyboard/focus checks and representative screenshots supplement automation; not a WCAG certification. |
+| Accessibility | Twenty-six full-app states and four static states, strict local axe-core WCAG 2.1 AA checks, zero reported findings. Viewport-fit assertions, keyboard/focus checks and representative screenshots supplement automation; not a WCAG certification. |
 | Dependency advisory | `npm audit --omit=dev --json` returned zero reported vulnerabilities across the 80 reported production dependencies on 28 December 2026. Not a penetration test or future guarantee. |
 | No demos | Archived former browser-only demo assets outside public path; old requests return 404. Sample import refuses production and requires a dedicated `_test` or `_sample` database. |
 | Source/DB safety | No schema, migrations, hosting plan or production settings changes; no live DB inspected. |
@@ -68,7 +68,7 @@ programme and 2028 status in the same read-only requirements snapshot, with
 foreign-learner and beyond-page-one regression checks; the established server
 write guard remains the ultimate duplicate check. The sign-in page now hides
 unavailable registration tabs and offers the genuine public finder instead of
-an empty choice; running a comparison moves focus to its result heading. The public directory now supports exact shareable reference links without exposing personal searches or marks in the URL. The future-upload pre-buffer gate also uses the same minimal account lookup as ordinary session authorization; an ambiguous account fails before a body is accepted.
+an empty choice; running a comparison moves focus to its result heading. The public directory now supports exact shareable reference links without exposing personal searches or marks in the URL. The future-upload pre-buffer gate also uses the same minimal account lookup as ordinary session authorization; an ambiguous account fails before a body is accepted. Existing optional administrator MFA now commits failed-enrolment counters, revokes pending challenges on account/password changes, rotates sessions, and works with alphanumeric recovery codes on mobile. No real enrolment occurred. See [account security verification](account-security.md).
 
 ## Recommended release order
 

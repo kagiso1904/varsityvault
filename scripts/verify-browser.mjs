@@ -2,7 +2,8 @@
 import { LocalStore } from "../server/storage.js";
 import { createFullApplication } from "../server/app.js";
 import { seedLookups } from "../server/seed.js";
-import { digest } from "../server/security.js";
+import { digest, passwordHash } from "../server/security.js";
+import { currentTotp } from "../server/mfa.js";
 const playwright = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 ).catch(() => {
@@ -13,7 +14,8 @@ const playwright = await import(
 const chromium = playwright.chromium || playwright.default?.chromium;
 process.env.PUBLIC_REGISTRATION_ENABLED = "false";
 process.env.DOCUMENT_UPLOADS_ENABLED = "false";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
+process.env.SECURITY_ENCRYPTION_KEY = randomBytes(32).toString("base64");
 import { once } from "node:events";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -157,7 +159,7 @@ let browser;
 const axeScript = process.env.AXE_CORE_SCRIPT;
 const captureDirectory = process.env.BROWSER_QA_CAPTURE_DIR;
 const axeViolations = [];
-async function checkAccessibility(page, scope) {
+async function checkAccessibility(page, scope, { capture = true } = {}) {
   if (!axeScript && !captureDirectory) return;
   await page.evaluate(() => document.fonts.ready);
   const viewport = page.viewportSize();
@@ -170,7 +172,7 @@ async function checkAccessibility(page, scope) {
       scope + " must fit the viewport",
     );
   }
-  if (captureDirectory) {
+  if (captureDirectory && capture) {
     await mkdir(captureDirectory, { recursive: true });
     const name = scope.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     await page.screenshot({
@@ -263,6 +265,15 @@ try {
   await gpage.setViewportSize({ width: 320, height: 720 });
   await gpage.locator("#auth-card").waitFor();
   await checkAccessibility(gpage, "Sign in mobile 320");
+  await gpage.goto(url + "/mfa-setup.html");
+  await gpage
+    .getByText(
+      "Sign in as an administrator to set up multi-factor authentication.",
+    )
+    .waitFor();
+  assert.equal(await gpage.locator("#mfa-start").isVisible(), false);
+  assert.equal(await gpage.locator("#mfa-skip").isVisible(), false);
+  await checkAccessibility(gpage, "MFA guest setup unavailable mobile");
   await gpage.setViewportSize({ width: 1440, height: 900 });
   await gpage.goto(url + "/");
   await gpage
@@ -886,9 +897,94 @@ try {
     "Learner requirements existing application mobile",
   );
   await nextCtx.close();
+  // Optional administrator MFA uses a new isolated local account; no live
+  // enrollment, provider, credentials or screenshots of recovery secrets.
+  const mfaEmail = randomUUID() + "@example.test",
+    mfaPassword = "Isolated browser MFA password";
+  const mfaAdmin = await db.createPerson(
+    { FIRST_NAME: "Isolated", LAST_NAME: "MFA", EMAIL: mfaEmail },
+    { type: "A", schoolId: school.SCHOOL_ID },
+  );
+  await db.insert("security.Accounts", {
+    ACCOUNT_ID: randomUUID(),
+    PERSON_ID: mfaAdmin.PERSON_ID,
+    USERNAME: mfaEmail,
+    PASSWORD_HASH: await passwordHash(mfaPassword),
+    DISABLED: 0,
+  });
+  await db.insert("security.EmailVerifications", {
+    PERSON_ID: mfaAdmin.PERSON_ID,
+    VERIFIED_AT: new Date().toISOString(),
+  });
+  const mfaCtx = await browser.newContext({
+      viewport: { width: 320, height: 720 },
+    }),
+    mfaPage = await mfaCtx.newPage();
+  mfaPage.on("pageerror", (e) => errors.push(e.message));
+  const mfaLogin = async () => {
+    await mfaPage.goto(url + "/login.html");
+    await mfaPage.locator("#login [name=username]").fill(mfaEmail);
+    await mfaPage.locator("#login [name=password]").fill(mfaPassword);
+    await mfaPage.locator("#login button").click();
+  };
+  await mfaLogin();
+  await mfaPage.waitForURL(url + "/admin/overview.html");
+  await mfaPage.goto(url + "/mfa-setup.html");
+  await mfaPage.locator("#mfa-start").waitFor();
+  await checkAccessibility(mfaPage, "MFA setup mobile");
+  await mfaPage.locator("#mfa-start input").fill(mfaPassword);
+  await mfaPage.locator("#mfa-start button").click();
+  await mfaPage.locator("#mfa-enrolment").waitFor();
+  await mfaPage.locator("#mfa-confirm input").fill("badcod");
+  await mfaPage.locator("#mfa-confirm button").click();
+  await mfaPage
+    .getByText("Enter the current six-digit code from your authenticator app.")
+    .waitFor();
+  assert.equal(
+    (await db.list("security.Mfa", { PERSON_ID: mfaAdmin.PERSON_ID }))[0]
+      .SETUP_FAILURES,
+    1,
+  );
+  await mfaPage.locator("#mfa-restart").click();
+  assert.equal(await mfaPage.locator("#mfa-secret").textContent(), "");
+  await mfaPage.locator("#mfa-start input").fill(mfaPassword);
+  await mfaPage.locator("#mfa-start button").click();
+  await mfaPage.locator("#mfa-enrolment").waitFor();
+  const secret = await mfaPage.locator("#mfa-secret").textContent();
+  await checkAccessibility(mfaPage, "MFA enrolment mobile", { capture: false });
+  await mfaPage.locator("#mfa-confirm input").fill(currentTotp(secret));
+  await mfaPage.locator("#mfa-confirm button").click();
+  await mfaPage.locator("#recovery-section").waitFor();
+  const recovery = (
+    await mfaPage.locator("#recovery-codes").textContent()
+  ).split("\n");
+  assert.equal(recovery.length, 10);
+  assert.equal(await mfaPage.locator("#mfa-secret").textContent(), "");
+  await checkAccessibility(mfaPage, "MFA recovery codes mobile", {
+    capture: false,
+  });
+  await mfaPage.locator("#mfa-signout").click();
+  await mfaPage.waitForURL(url + "/login.html");
+  assert.equal((await mfaPage.request.get(url + "/api/me")).status(), 401);
+  await mfaLogin();
+  await mfaPage.waitForURL(url + "/mfa-challenge.html");
+  assert.equal(
+    await mfaPage.locator("#mfa-form input").getAttribute("inputmode"),
+    "text",
+  );
+  await checkAccessibility(mfaPage, "MFA challenge mobile");
+  await mfaPage.locator("#mfa-form input").fill(recovery[0]);
+  await mfaPage.locator("#mfa-form button").click();
+  await mfaPage.waitForURL(url + "/admin/overview.html");
+  assert.equal((await mfaPage.request.get(url + "/api/me")).status(), 200);
+  assert.equal(
+    (await mfaCtx.cookies()).some((c) => c.name === "vv_mfa_challenge"),
+    false,
+  );
+  await mfaCtx.close();
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log(
-    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening, representative evidence scope, staff source review and confirmed-mode internal application creation",
+    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening, representative evidence scope, staff source review, confirmed-mode internal application creation and isolated administrator MFA",
   );
   if (axeScript) {
     console.log(

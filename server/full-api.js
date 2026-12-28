@@ -650,7 +650,7 @@ export function fullApi(
       .find((s) => s.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
   const setCookie = (res, value, clear = false) =>
-    res.setHeader(
+    res.append(
       "Set-Cookie",
       `${cookie}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : 28800}${secureCookies ? "; Secure" : ""}`,
     );
@@ -661,7 +661,7 @@ export function fullApi(
       .find((s) => s.startsWith(challengeCookie + "="))
       ?.slice(challengeCookie.length + 1);
   const setChallengeCookie = (res, value, clear = false) =>
-    res.setHeader(
+    res.append(
       "Set-Cookie",
       `${challengeCookie}=${value}; Path=/api/auth/mfa; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : 600}${secureCookies ? "; Secure" : ""}`,
     );
@@ -676,6 +676,12 @@ export function fullApi(
     });
     setCookie(res, secret);
     return { csrf };
+  };
+  const revokeAuthenticationState = async (db, personId) => {
+    // Password/account state changes invalidate both full sessions and any
+    // password-authenticated MFA step that has not been completed yet.
+    await db.remove("security.Sessions", { PERSON_ID: personId });
+    await db.remove("security.MfaChallenges", { PERSON_ID: personId });
   };
   const queueEmail = (to, subject, text) => {
     const message = typeof to === "object" && to ? to : { to, subject, text };
@@ -828,8 +834,8 @@ export function fullApi(
         next(error);
       }
     };
-  // Only deliberately audited pure routes use this helper. GET /me,
-  // /results and document downloads still need transactional writes.
+  // Only deliberately audited pure routes use this helper. GET /results
+  // and document downloads still need transactional writes.
   const readWrap = (fn) => wrap(fn, { readOnly: true });
   const beforeRawUpload =
     (...roles) =>
@@ -1133,6 +1139,7 @@ export function fullApi(
               EXPIRES: new Date(Date.now() + 600000).toISOString(),
               FAILURES: 0,
             });
+            setCookie(res, "", true);
             setChallengeCookie(res, challenge);
             return { mfaRequired: true };
           }
@@ -1375,9 +1382,7 @@ export function fullApi(
             "This reset or invitation link is invalid or expired. Request a new one.",
             400,
           );
-        const account = (
-          await db.list("security.Accounts", { PERSON_ID: stored.PERSON_ID })
-        )[0];
+        const account = await db.accountAccess(stored.PERSON_ID);
         if (!account || account.DISABLED)
           throw bad(
             "This reset or invitation link is invalid or expired. Request a new one.",
@@ -1413,12 +1418,7 @@ export function fullApi(
           await db.remove("security.AccountTokens", {
             TOKEN_HASH: item.TOKEN_HASH,
           });
-        for (const session of await db.list("security.Sessions", {
-          PERSON_ID: stored.PERSON_ID,
-        }))
-          await db.remove("security.Sessions", {
-            TOKEN_HASH: session.TOKEN_HASH,
-          });
+        await revokeAuthenticationState(db, stored.PERSON_ID);
         await audit(
           db,
           stored.PERSON_ID,
@@ -1452,9 +1452,26 @@ export function fullApi(
           factor =
             record &&
             (await db.list("security.Mfa", { PERSON_ID: record.PERSON_ID }))[0];
-        if (!record || record.EXPIRES <= now() || !factor?.ENABLED) {
+        const account = record && (await db.accountAccess(record.PERSON_ID)),
+          context =
+            account &&
+            !account.DISABLED &&
+            (await userContext(db, record.PERSON_ID));
+        if (
+          !record ||
+          record.EXPIRES <= now() ||
+          !factor?.ENABLED ||
+          context?.role !== "admin"
+        ) {
+          if (record)
+            await db.remove("security.MfaChallenges", {
+              TOKEN_HASH: record.TOKEN_HASH,
+            });
           setChallengeCookie(res, "", true);
-          throw bad("The sign-in challenge expired. Sign in again.", 401);
+          return {
+            __httpStatus: 401,
+            error: "The sign-in challenge expired. Sign in again.",
+          };
         }
         if (!(await requestAllowed(db, req, "mfa", String(record.PERSON_ID))))
           return {
@@ -1508,8 +1525,7 @@ export function fullApi(
         });
         await clearRequestLimit(db, req, "mfa", String(record.PERSON_ID));
         setChallengeCookie(res, "", true);
-        const context = await userContext(db, record.PERSON_ID),
-          { csrf } = await issueSession(db, record.PERSON_ID, res);
+        const { csrf } = await issueSession(db, record.PERSON_ID, res);
         await audit(db, record.PERSON_ID, "login.mfa", {
           method: validStep === null ? "recovery-code" : "totp",
         });
@@ -1534,9 +1550,16 @@ export function fullApi(
         PERSON_ID: u.personId,
       });
       if (
+        !(await requestAllowed(db, req, "mfa-setup-start", String(u.personId)))
+      )
+        return {
+          __httpStatus: 429,
+          error: "Too many setup attempts. Try again later.",
+        };
+      if (
         !(await checkPassword(req.body.currentPassword, account.PASSWORD_HASH))
       )
-        throw bad("Current password is incorrect.", 400);
+        return { __httpStatus: 400, error: "Current password is incorrect." };
       const current = (
         await db.list("security.Mfa", { PERSON_ID: u.personId })
       )[0];
@@ -1554,6 +1577,7 @@ export function fullApi(
       if (current)
         await db.update("security.Mfa", { PERSON_ID: u.personId }, payload);
       else await db.insert("security.Mfa", payload);
+      await clearRequestLimit(db, req, "mfa-setup-start", String(u.personId));
       await audit(db, u.personId, "admin.mfa.setup.started", {});
       return {
         secret,
@@ -1566,15 +1590,18 @@ export function fullApi(
     wrap(async (db, u, req, res) => {
       role(u, "admin");
       if (!(await requestAllowed(db, req, "mfa-setup", String(u.personId))))
-        throw bad(
-          "Too many verification attempts. Start setup again later.",
-          429,
-        );
+        return {
+          __httpStatus: 429,
+          error: "Too many verification attempts. Start setup again later.",
+        };
       const factor = (
         await db.list("security.Mfa", { PERSON_ID: u.personId })
       )[0];
       if (!factor || factor.ENABLED)
-        throw bad("Start administrator MFA setup first.", 409);
+        return {
+          __httpStatus: 409,
+          error: "Start administrator MFA setup first.",
+        };
       const secret = decryptSecret(factor.SECRET_CIPHERTEXT),
         step = verifyTotp(secret, req.body.code);
       if (step === null) {
@@ -1588,12 +1615,15 @@ export function fullApi(
             { PERSON_ID: u.personId },
             { SETUP_FAILURES: failures },
           );
-        throw bad(
-          failures >= 5
-            ? "Too many incorrect codes. Start MFA setup again."
-            : "Enter the current six-digit code from your authenticator app.",
-          400,
-        );
+        // Returning a status commits the counter and lockout. Throwing here
+        // would undo security updates in both SQLite and PostgreSQL.
+        return {
+          __httpStatus: 400,
+          error:
+            failures >= 5
+              ? "Too many incorrect codes. Start MFA setup again."
+              : "Enter the current six-digit code from your authenticator app.",
+        };
       }
       const recovery = makeRecoveryCodes();
       await db.update(
@@ -1607,12 +1637,7 @@ export function fullApi(
         },
       );
       await clearRequestLimit(db, req, "mfa-setup", String(u.personId));
-      for (const session of await db.list("security.Sessions", {
-        PERSON_ID: u.personId,
-      }))
-        await db.remove("security.Sessions", {
-          TOKEN_HASH: session.TOKEN_HASH,
-        });
+      await revokeAuthenticationState(db, u.personId);
       const { csrf } = await issueSession(db, u.personId, res);
       await audit(db, u.personId, "admin.mfa.enabled", {
         recoveryCodes: recovery.codes.length,
@@ -1627,14 +1652,8 @@ export function fullApi(
   );
   router.get(
     "/me",
-    wrap(async (db, u, req, res, session) => {
-      if (u.role === "admin") {
-        const factor = (
-          await db.list("security.Mfa", { PERSON_ID: u.personId })
-        )[0];
-        if (factor && !factor.ENABLED)
-          await db.remove("security.Mfa", { PERSON_ID: u.personId });
-      }
+    readWrap(async (db, u, req, res, session) => {
+      // Reading identity in another tab must not erase a pending MFA setup.
       return { user: u, csrf: session.CSRF, mode: store.mode };
     }),
   );
@@ -1652,19 +1671,22 @@ export function fullApi(
     "/me/password",
     wrap(async (db, u, req, res) => {
       const a = await one(db, "security.Accounts", { PERSON_ID: u.personId });
+      if (
+        !(await requestAllowed(db, req, "password-change", String(u.personId)))
+      )
+        return {
+          __httpStatus: 429,
+          error: "Too many password change attempts. Try again later.",
+        };
       if (!(await checkPassword(req.body.currentPassword, a.PASSWORD_HASH)))
-        throw bad("Current password is incorrect.", 400);
+        return { __httpStatus: 400, error: "Current password is incorrect." };
       await db.update(
         "security.Accounts",
         { PERSON_ID: u.personId },
         { PASSWORD_HASH: await passwordHash(req.body.newPassword) },
       );
-      for (const session of await db.list("security.Sessions", {
-        PERSON_ID: u.personId,
-      }))
-        await db.remove("security.Sessions", {
-          TOKEN_HASH: session.TOKEN_HASH,
-        });
+      await clearRequestLimit(db, req, "password-change", String(u.personId));
+      await revokeAuthenticationState(db, u.personId);
       await audit(db, u.personId, "password.change", {});
       setCookie(res, "", true);
       return { message: "Password changed. Sign in again." };
@@ -3495,10 +3517,7 @@ export function fullApi(
         { ACCOUNT_ID: a.ACCOUNT_ID },
         { DISABLED: 1 },
       );
-      for (const s of await db.list("security.Sessions", {
-        PERSON_ID: a.PERSON_ID,
-      }))
-        await db.remove("security.Sessions", { TOKEN_HASH: s.TOKEN_HASH });
+      await revokeAuthenticationState(db, a.PERSON_ID);
       await audit(db, u.personId, "account.disable", { personId: a.PERSON_ID });
       return { message: "Account disabled." };
     }),
@@ -3520,12 +3539,7 @@ export function fullApi(
         { ACCOUNT_ID: a.ACCOUNT_ID },
         { DISABLED: 0 },
       );
-      for (const session of await db.list("security.Sessions", {
-        PERSON_ID: a.PERSON_ID,
-      }))
-        await db.remove("security.Sessions", {
-          TOKEN_HASH: session.TOKEN_HASH,
-        });
+      await revokeAuthenticationState(db, a.PERSON_ID);
       await audit(db, u.personId, "account.enable", { personId: a.PERSON_ID });
       return { message: "Account restored. The user must sign in again." };
     }),

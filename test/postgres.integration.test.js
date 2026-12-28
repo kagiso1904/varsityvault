@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { records } from "../server/admission-versions.js";
+import { passwordHash, digest } from "../server/security.js";
 import { once } from "node:events";
 import test from "node:test";
 import { createFullApplication } from "../server/app.js";
@@ -1104,6 +1105,100 @@ test(
             (d) => d.DOCUMENT_TYPE_ID === finalType.DOCUMENT_TYPE_ID,
           ),
         );
+      },
+    );
+    await t.test(
+      "PostgreSQL commits failed MFA enrolment attempts and revokes pending challenge on password change",
+      async () => {
+        const email = randomUUID() + "@example.test";
+        const isolatedAdmin = await store.createPerson(
+          { FIRST_NAME: "Isolated", LAST_NAME: "MFA", EMAIL: email },
+          { type: "A", schoolId: fixture.schoolId },
+        );
+        const localPassword = randomBytes(20).toString("hex");
+        await store.insert("security.Accounts", {
+          ACCOUNT_ID: randomUUID(),
+          PERSON_ID: isolatedAdmin.PERSON_ID,
+          USERNAME: email,
+          PASSWORD_HASH: await passwordHash(localPassword),
+          DISABLED: 0,
+        });
+        await store.insert("security.EmailVerifications", {
+          PERSON_ID: isolatedAdmin.PERSON_ID,
+          VERIFIED_AT: new Date().toISOString(),
+        });
+        const login = await post("/api/auth/login", {
+          username: email,
+          password: localPassword,
+        });
+        assert.equal(login.status, 200, await login.clone().text());
+        const authBody = await login.json(),
+          headers = {
+            cookie: login.headers.getSetCookie()[0].split(";")[0],
+            "x-csrf-token": authBody.csrf,
+          };
+        const setup = await post(
+          "/api/me/mfa/setup",
+          { currentPassword: localPassword },
+          headers,
+        );
+        assert.equal(setup.status, 200);
+        const factor = () =>
+          store.list("security.Mfa", { PERSON_ID: isolatedAdmin.PERSON_ID });
+        assert.equal((await get("/api/me", headers.cookie)).status, 200);
+        assert.equal((await factor()).length, 1);
+        for (let i = 1; i <= 5; i++) {
+          const result = await post(
+            "/api/me/mfa/confirm",
+            { code: "invalid" },
+            headers,
+          );
+          assert.equal(result.status, 400);
+          if (i < 5)
+            assert.equal(Number((await factor())[0].SETUP_FAILURES), i);
+        }
+        assert.equal((await factor()).length, 0);
+        assert.equal(
+          await store.count("security.Audit", {
+            PERSON_ID: isolatedAdmin.PERSON_ID,
+            EVENT: "admin.mfa.setup.locked",
+          }),
+          1,
+        );
+        assert.equal(
+          (await post("/api/me/mfa/confirm", { code: "invalid" }, headers))
+            .status,
+          429,
+        );
+        const syntheticChallenge = randomUUID();
+        await store.insert("security.MfaChallenges", {
+          TOKEN_HASH: digest(syntheticChallenge),
+          PERSON_ID: isolatedAdmin.PERSON_ID,
+          EXPIRES: new Date(Date.now() + 600000).toISOString(),
+          FAILURES: 0,
+        });
+        const changed = await post(
+          "/api/me/password",
+          {
+            currentPassword: localPassword,
+            newPassword: randomBytes(20).toString("hex"),
+          },
+          headers,
+        );
+        assert.equal(changed.status, 200);
+        assert.equal(
+          await store.count("security.Sessions", {
+            PERSON_ID: isolatedAdmin.PERSON_ID,
+          }),
+          0,
+        );
+        assert.equal(
+          await store.count("security.MfaChallenges", {
+            PERSON_ID: isolatedAdmin.PERSON_ID,
+          }),
+          0,
+        );
+        assert.equal((await get("/api/me", headers.cookie)).status, 401);
       },
     );
     await t.test("ambiguous normalized legacy logins fail closed", async () => {
