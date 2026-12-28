@@ -10,6 +10,14 @@ const register = JSON.parse(
     new URL("../config/universities/2027/register.json", import.meta.url),
   ),
 );
+const reviewedProgrammeSources = JSON.parse(
+  readFileSync(
+    new URL(
+      "../config/universities/public-source-references.json",
+      import.meta.url,
+    ),
+  ),
+);
 const registerByName = new Map(register.map((row) => [row.name, row]));
 const officialSource = (value, host) => {
   try {
@@ -18,7 +26,11 @@ const officialSource = (value, host) => {
     return url.protocol === "https:" &&
       !url.username &&
       !url.password &&
-      (domain === host || domain.endsWith("." + host))
+      // WSU maintains both official institutional domains. No other domain alias
+      // is assumed from an arbitrary stored URL.
+      [host, ...(host === "wsu.ac.za" ? ["waltersisulu.ac.za"] : [])].some(
+        (approved) => domain === approved || domain.endsWith("." + approved),
+      )
       ? url.href
       : null;
   } catch {
@@ -59,6 +71,7 @@ export function publicProgrammeReferences() {
         {
           universityId: registerByName.get(entry.name)?.id || entry.host,
           qualification: row.qualification,
+          entryRoute: "school_leaver",
           sourceAcademicYear: row.config.sourceAcademicYear ?? null,
           referenceBasis:
             row.config.requirementsBasis === "existing_project_profile"
@@ -70,5 +83,41 @@ export function publicProgrammeReferences() {
         },
       ];
     });
-  return { intake: 2028, count: references.length, references };
+  const bundledCount = references.length;
+  for (const row of reviewedProgrammeSources) {
+    const entry = universities.get(row.university);
+    const source = entry && officialSource(row.source, entry.host);
+    if (!entry || !source)
+      throw new Error("Invalid reviewed public programme source");
+    const { university } = row;
+    if (
+      !["school_leaver", "tertiary_progression"].includes(row.entryRoute) ||
+      !/^[A-Z][0-9]{5}$/.test(row.programmeCode)
+    )
+      throw new Error("Invalid reviewed programme entry route or code");
+    references.push({
+      qualification: row.qualification,
+      programmeCode: row.programmeCode,
+      entryRoute: row.entryRoute,
+      nqfLevel: row.nqfLevel,
+      credits: row.credits,
+      durationYears: row.durationYears,
+      deliveryCampus: row.deliveryCampus,
+      sourceCheckedDate: row.sourceCheckedDate,
+      summary: row.summary,
+      searchKeywords: row.searchKeywords,
+      source,
+      universityId: registerByName.get(university)?.id || entry.host,
+      sourceAcademicYear: null,
+      referenceBasis: "official_programme_page",
+      status: "planning_reference",
+    });
+  }
+  return {
+    intake: 2028,
+    count: references.length,
+    bundledCount,
+    reviewedSourceCount: references.length - bundledCount,
+    references,
+  };
 }

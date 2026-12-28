@@ -690,7 +690,7 @@ test("bundled catalogue reload preserves current staff-attested data", async (t)
   assert.deepEqual(JSON.parse(after.PAYLOAD), staffReviewed);
 });
 
-test("public catalogue uses only the 26 bundled university profiles and 260 programme references, not database records", async (t) => {
+test("public catalogue uses 26 bundled university profiles, 260 bundled and 3 independently source-reviewed references, not database records", async (t) => {
   const db = new LocalStore(":memory:");
   t.after(() => db.close());
   await db.insert("UNIVERSITIES", {
@@ -719,7 +719,27 @@ test("public catalogue uses only the 26 bundled university profiles and 260 prog
     ),
   );
   const programmes = await (await get("/api/public-programmes")).json();
-  assert.equal(programmes.count, 260);
+  assert.equal(programmes.count, 263);
+  assert.equal(programmes.bundledCount, 260);
+  assert.equal(programmes.reviewedSourceCount, 3);
+  const advanced = programmes.references.find(
+    (r) => r.programmeCode === "W60020",
+  );
+  assert.equal(advanced.entryRoute, "tertiary_progression");
+  assert.equal(advanced.nqfLevel, 7);
+  assert.equal(advanced.credits, 120);
+  assert.equal(advanced.durationYears, 1);
+  assert.match(advanced.deliveryCampus, /Potsdam/);
+  assert.match(advanced.summary, /Not an NSC APS route/);
+  assert.equal(advanced.referenceBasis, "official_programme_page");
+  assert.equal(advanced.sourceAcademicYear, null);
+  assert.equal(advanced.sourceCheckedDate, "2026-12-28");
+  assert.match(advanced.source, /^https:\/\/www\.waltersisulu\.ac\.za\//);
+  assert.equal(
+    programmes.references.filter((r) => r.entryRoute === "tertiary_progression")
+      .length,
+    1,
+  );
   assert.ok(
     programmes.references.every(
       (r) =>

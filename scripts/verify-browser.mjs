@@ -244,12 +244,29 @@ try {
     await gpage.locator("#directory-university").inputValue(),
     "wsu",
   );
-  assert.equal(await gpage.locator(".directory-card").count(), 10);
+  assert.equal(await gpage.locator(".directory-card").count(), 12);
   assert.match(
-    await gpage.locator(".directory-card").first().innerText(),
+    await gpage.locator("#directory-status").innerText(),
+    /Showing 12 of 13/,
+  );
+  await gpage.locator("#directory-more").click();
+  assert.equal(await gpage.locator(".directory-card").count(), 13);
+  assert.match(
+    await gpage.locator(".directory-cards").innerText(),
     /Planning reference/,
   );
 
+  await gpage.locator("#directory-route").selectOption("tertiary_progression");
+  assert.equal(await gpage.locator(".directory-card").count(), 1);
+  assert.match(await gpage.locator(".directory-card").innerText(), /W60020/);
+  assert.match(
+    await gpage.locator(".directory-card").innerText(),
+    /no NSC APS/,
+  );
+  await gpage.locator(".directory-card button[data-shortlist-key]").click();
+  assert.equal(await gpage.locator(".directory-plan-card").count(), 1);
+  await checkAccessibility(gpage, "Public progression reference and shortlist");
+  await gpage.locator("#directory-plan-clear").click();
   await gpage.locator("#directory-clear").click();
   await gpage.locator('input[value="universities"]').check();
   await gpage.setViewportSize({ width: 390, height: 844 });

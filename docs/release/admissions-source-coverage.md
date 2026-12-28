@@ -48,11 +48,14 @@ Walter Sisulu University's ten mandatory references presently cover business,
 accounting, economics and management qualifications. A separately marked
 optional profile is titled “Diploma In Information Technology Applications
 Development”; the bundled link points to an extended-course programme page.
-Check the actual qualification title and route directly with WSU before using
-it. The Advanced Diploma in ICT Applications Development (`W60020`) is not
-represented by this bundled dataset. Do not calculate its admission eligibility
-from school-leaver APS; prior tertiary qualification rules need a separate
-official programme model.
+The separately reviewed public finder now distinguishes the official WSU main
+stream W60009 and extended W60010 routes and adds W60020 tertiary progression,
+with exact codes, NQF level, credits, published duration and programme-page
+delivery site. See [public finder](public-finder.md). These are **three**
+additional public-only factsheets, not modifications to the bundled NSC
+scoring policies. The Advanced Diploma W60020 is not represented by the
+261 NSC scoring profiles and must never use school-leaver APS.
+The optional existing ICT policy remains separately flagged for source review.
 
 ## Verification sequence before eligibility
 
@@ -75,3 +78,5 @@ For each programme and intended intake:
 
 The current integration deliberately leaves registration/uploads disabled and
 does not activate any bundled projection as a real 2028 offer.
+
+The public catalogue separately includes 3 reviewed WSU programme-page references (263 total), with 223 allowed official-domain source links; the 40 earlier references with unavailable or unapproved source domains continue to direct learners to the institution website. The page check establishes published facts, not an intake-specific requirement. It creates zero scoring policies or learner records.

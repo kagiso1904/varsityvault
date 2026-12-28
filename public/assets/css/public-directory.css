@@ -241,3 +241,51 @@
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* Public shortlist is a reference comparison, not an academic estimate. */
+.directory-plan {
+  margin-top: 24px;
+  padding: clamp(18px, 4vw, 32px);
+  background: #fff;
+  border: 1px solid #dfd8ce;
+  border-radius: 14px;
+}
+.directory-plan-heading {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:20px;
+}
+.directory-plan-heading h2 {font-size: clamp(23px,3vw,32px); margin:.35rem 0;}
+.directory-plan-heading p {max-width:65ch;color:#5f5952;}
+.directory-plan-actions {display:flex;gap:10px;flex-wrap:wrap;}
+.directory-plan-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.directory-plan-card {
+  min-width:0;overflow-wrap:anywhere;background:#fbf9f5;
+  border:1px solid #e3dcd2;border-radius:12px;padding:18px;
+  display:flex;flex-direction:column;gap:.7rem;
+}
+.directory-plan-card p, .directory-plan-card h3 {margin:0;}
+.directory-plan-card h3 {font-size:18px;line-height:1.35;}
+.directory-facts {
+  display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap:.4rem .8rem;padding:12px;border-radius:8px;background:#f4f1ea;
+  margin:.2rem 0;color:#514a44;font-size:13px;
+}
+.directory-facts dt {font-weight:700;}
+.directory-facts dd {margin:0;}
+.directory-card button[aria-pressed="true"] {background:#f1e6e5;border-color:#8d5b5a;color:#551516;}
+.directory-filters:has(#directory-route-label:not([hidden])) {grid-template-columns: minmax(160px,1.3fr) repeat(3,minmax(125px,1fr)) auto;}
+@media(max-width:1100px) {
+  .directory-filters:has(#directory-route-label:not([hidden])) {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:900px) {
+  .directory-plan-heading {flex-direction:column;}
+  .directory-plan-cards {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:640px) {
+  .directory-filters:has(#directory-route-label:not([hidden])),.directory-plan-cards {grid-template-columns: 1fr;}
+  .directory-plan-actions {flex-direction:column;width:100%;}
+}
+
+.directory-plan-heading .landing-kicker {color:#76551e;}

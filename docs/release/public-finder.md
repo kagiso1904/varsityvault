@@ -1,0 +1,70 @@
+# Varsity Vault public finder release option
+
+The full app remains the canonical Node.js/PostgreSQL codebase. A static
+finder is a separate build **from that same source**, not a demo, dormant
+login screen or claim that the university systems are integrated. It may
+be useful as a real public planning service while durable hosting and
+institutional rules for the private records workspace are being established.
+
+## Included functionality
+
+- 26 university profiles; 260 bundled non-exhaustive programme references
+  plus three separately source-checked WSU programme-page references.
+- Search by university, province, qualification and known programme code;
+  filter school-leaver and tertiary progression routes.
+- Compare up to three public programme references and download a checklist
+  of facts, questions and official links. Choices are in page memory only.
+- No account, mark entry, document uploads, submissions, official eligibility
+  assessment, external analytics or database. No invented records.
+- Clear labels for earlier-source references, project-configured references
+  and undated official programme pages. No confirmed 2028 admissions claim.
+
+### Additional WSU public references
+
+Official programme pages accessed on 28 December 2026 identify these
+routes:
+
+| Programme code | Published qualification route | NQF | Credits | Duration | Site |
+| --- | --- | ---: | ---: | --- | --- |
+| W60009 | Diploma in ICT in Applications Development, main stream | 6 | 360 | 3 years | Buffalo City, Potsdam |
+| W60010 | Same diploma, extended stream | 6 | 360 | 4 years | Buffalo City, Potsdam |
+| W60020 | Advanced Diploma in ICT in Applications Development | 7 | 120 | 1 year | Buffalo City, Potsdam |
+
+[WSU main and extended official programme page](https://www.waltersisulu.ac.za/index.php/en/academic-programmes-dept-business/diploma-in-information-and-communications-technology-in-applications-development-extended)
+and [WSU official advanced-diploma page](https://www.waltersisulu.ac.za/index.php/en/faculties-wsu/engineering-built-environment-and-it/faculty-departments/department-of-business-and-application-development/programmes/advanced-diploma-in-information-and-communications-technology-in-applications-development).
+
+The W60020 page describes a relevant NQF 6, 360-credit tertiary
+qualification, a major-mark requirement and possible consideration of
+relevant experience. The finder does not calculate eligibility against that
+route. The programme pages do not establish exact 2028 dates, current
+study modes or availability. These additional facts are a public-only
+source record; they are not newly activated academic policies.
+
+## Build and verify locally
+
+```sh
+npm run build:public
+npm run test:public-browser
+```
+
+Use `npm run build:public -- ./dist-public-new` to build into another
+empty directory; the generator refuses to overwrite an existing
+nonempty directory. The optional browser test uses an isolated loopback-only
+static file server and the same Playwright and axe-core options documented
+in README. The static finder test proves its real public searches, route
+filtering, three-item shortlist/download, mobile layout and source labels,
+and verifies no account routes or API calls exist.
+
+Deploy only the generated directory itself as the host's root, not the
+repository, templates, private app source, configuration tree or database.
+Use equivalent security and cache headers to the generated `_headers`
+file. Verify the host's actual current terms and headers before publication;
+do not infer commercial production readiness from a free hosting allowance.
+
+The current repository blueprint uses Render Free PostgreSQL; its
+[Free instance documentation](https://render.com/docs/free) describes a
+30-day Free PostgreSQL expiry and other free-tier limits. This is a hosting
+design restriction, not evidence that any currently deployed database is
+about to expire. Do not enable student-record collection until durable
+hosting, backup/restore, legitimate access, data retention and support
+are established. This export does not alter any deployment or hosting plan.

@@ -37,9 +37,11 @@
         >
         <a href="/help.html">Help</a>
       </nav>
+      <!-- campus-workspace:begin -->
       <div class="landing-header-actions">
         <a class="landing-header-cta" href="/login.html">Sign in</a>
       </div>
+      <!-- campus-workspace:end -->
     </header>
     <main id="main" class="directory-main">
       <section class="directory-hero">
@@ -55,9 +57,9 @@
             For the 2028 intake, programme references are for planning only and
             are not a complete university catalogue. They do not confirm that a
             qualification is offered, its eligibility rules, dates or
-            application status. These references cover NSC school-leaver entry;
-            other entry routes and advanced diplomas require their own official
-            requirements.
+            application status. Most references cover NSC school-leaver entry.
+            Separately labelled tertiary progression references link to official
+            programme pages and do not use APS.
           </p>
         </div>
         <div class="directory-overview">
@@ -111,6 +113,14 @@
               <option value="">All universities</option>
             </select></label
           >
+          <label id="directory-route-label" hidden
+            >Entry route
+            <select id="directory-route">
+              <option value="">All entry routes</option>
+              <option value="school_leaver">School-leaver</option>
+              <option value="tertiary_progression">Tertiary progression</option>
+            </select>
+          </label>
           <button type="button" class="secondary" id="directory-clear">
             Clear filters
           </button>
@@ -119,6 +129,40 @@
           Province filters use known university locations, not the delivery
           campus of every programme.
         </p>
+      </section>
+      <section
+        class="directory-plan"
+        id="directory-plan"
+        aria-labelledby="directory-plan-title"
+        hidden
+      >
+        <div class="directory-plan-heading">
+          <div>
+            <span class="landing-kicker">MY PLANNING SHORTLIST</span>
+            <h2 id="directory-plan-title">Compare your options</h2>
+            <p>
+              Compare up to three public references. This is not an eligibility
+              assessment or application, and no marks or account details are
+              collected.
+            </p>
+          </div>
+          <div class="directory-plan-actions">
+            <button type="button" id="directory-download" disabled>
+              Download checklist</button
+            ><button
+              type="button"
+              id="directory-plan-clear"
+              class="secondary"
+              disabled
+            >
+              Clear shortlist
+            </button>
+          </div>
+        </div>
+        <p id="directory-plan-status" role="status">
+          No programmes selected. Add a programme below to start.
+        </p>
+        <div id="directory-plan-cards" class="directory-plan-cards"></div>
       </section>
       <p id="directory-status" role="status" class="directory-status">
         Loading university profiles…
@@ -135,6 +179,7 @@
           Retry loading directory
         </button>
       </div>
+      <!-- campus-workspace:begin -->
       <section class="directory-signin">
         <div>
           <h2>Plan with your own results.</h2>
@@ -149,6 +194,7 @@
           <i data-lucide="arrow-right" aria-hidden="true"></i
         ></a>
       </section>
+      <!-- campus-workspace:end -->
       <noscript
         ><p>
           Enable JavaScript to browse the directory. You can still sign in or
@@ -168,8 +214,11 @@
           official application process.
         </p>
         <nav aria-label="Footer links">
-          <a href="/">Home</a><a href="/help.html">Help centre</a
-          ><a href="/login.html">Sign in</a>
+          <a href="/">Home</a
+          ><a href="/help.html">Help centre</a><!-- campus-workspace:begin --><a
+            href="/login.html"
+            >Sign in</a
+          ><!-- campus-workspace:end -->
         </nav>
       </div>
       <div class="landing-footer-bottom">

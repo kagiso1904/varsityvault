@@ -1,0 +1,44 @@
+[
+  {
+    "university": "Walter Sisulu University",
+    "qualification": "Diploma in Information and Communications Technology in Applications Development",
+    "programmeCode": "W60009",
+    "entryRoute": "school_leaver",
+    "nqfLevel": 6,
+    "credits": 360,
+    "durationYears": 3,
+    "deliveryCampus": "Buffalo City · Potsdam",
+    "source": "https://www.waltersisulu.ac.za/index.php/en/academic-programmes-dept-business/diploma-in-information-and-communications-technology-in-applications-development-extended",
+    "sourceCheckedDate": "2026-12-28",
+    "summary": "The official programme page lists the three-year main-stream diploma. Confirm current entry requirements and availability directly with the institution.",
+    "searchKeywords": "ICT application development app dev information technology software development main stream"
+  },
+  {
+    "university": "Walter Sisulu University",
+    "qualification": "Diploma in Information and Communications Technology in Applications Development (Extended)",
+    "programmeCode": "W60010",
+    "entryRoute": "school_leaver",
+    "nqfLevel": 6,
+    "credits": 360,
+    "durationYears": 4,
+    "deliveryCampus": "Buffalo City · Potsdam",
+    "source": "https://www.waltersisulu.ac.za/index.php/en/academic-programmes-dept-business/diploma-in-information-and-communications-technology-in-applications-development-extended",
+    "sourceCheckedDate": "2026-12-28",
+    "summary": "The official programme page lists a separate four-year extended route. It has a different entrance pathway from the main-stream diploma; check the university's current criteria.",
+    "searchKeywords": "ICT application development app dev information technology software development ECP extended curriculum"
+  },
+  {
+    "university": "Walter Sisulu University",
+    "qualification": "Advanced Diploma in Information and Communications Technology in Applications Development",
+    "programmeCode": "W60020",
+    "entryRoute": "tertiary_progression",
+    "nqfLevel": 7,
+    "credits": 120,
+    "durationYears": 1,
+    "deliveryCampus": "Buffalo City · Potsdam",
+    "source": "https://www.waltersisulu.ac.za/index.php/en/faculties-wsu/engineering-built-environment-and-it/faculty-departments/department-of-business-and-application-development/programmes/advanced-diploma-in-information-and-communications-technology-in-applications-development",
+    "sourceCheckedDate": "2026-12-28",
+    "summary": "Not an NSC APS route. The published page calls for a relevant NQF 6, 360-credit tertiary qualification and specifies prior major marks and a relevant-experience consideration. Verify the applicable intake directly with WSU.",
+    "searchKeywords": "ICT application development app dev information technology software development advanced diploma senior student tertiary progression"
+  }
+]

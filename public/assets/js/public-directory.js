@@ -1,7 +1,8 @@
 const byId = (id) => document.getElementById(id);
 const query = byId("directory-query"),
   province = byId("directory-province"),
-  university = byId("directory-university");
+  university = byId("directory-university"),
+  route = byId("directory-route");
 const cardGrid = byId("directory-cards"),
   status = byId("directory-status"),
   more = byId("directory-more"),
@@ -11,6 +12,7 @@ let universities = [],
   references = [],
   limit = 12,
   requestVersion = 0;
+const shortlist = new Map();
 const norm = (value) =>
   String(value ?? "")
     .toLocaleLowerCase("en-ZA")
@@ -84,6 +86,7 @@ function createUniversityCard(u) {
     university.value = u.id;
     query.value = "";
     province.value = "";
+    route.value = "";
     limit = 12;
     render();
     query.focus();
@@ -94,44 +97,206 @@ function createUniversityCard(u) {
   card.append(actions);
   return card;
 }
+function referenceKey(ref) {
+  return ref.universityId + "|" + (ref.programmeCode || ref.qualification);
+}
+function evidenceText(ref) {
+  if (ref.referenceBasis === "official_programme_page")
+    return "Official programme page · intake unconfirmed";
+  if (ref.referenceBasis === "project_configured")
+    return "Planning reference · project-configured";
+  return ref.sourceAcademicYear
+    ? "Planning reference · " + ref.sourceAcademicYear + " source"
+    : "Planning reference · source year not confirmed";
+}
+function routeText(ref) {
+  return ref.entryRoute === "tertiary_progression"
+    ? "Tertiary progression · no NSC APS"
+    : "NSC school-leaver route";
+}
+function programmeFacts(ref) {
+  const fields = [];
+  if (ref.programmeCode) fields.push(["Programme code", ref.programmeCode]);
+  if (ref.nqfLevel) fields.push(["Qualification level", "NQF " + ref.nqfLevel]);
+  if (ref.credits) fields.push(["Credits", String(ref.credits)]);
+  if (ref.durationYears)
+    fields.push([
+      "Published duration",
+      ref.durationYears + (ref.durationYears === 1 ? " year" : " years"),
+    ]);
+  if (ref.deliveryCampus)
+    fields.push(["Published delivery site", ref.deliveryCampus]);
+  if (ref.sourceCheckedDate)
+    fields.push(["Programme page checked", ref.sourceCheckedDate]);
+  return fields;
+}
+function appendFacts(card, ref) {
+  const facts = programmeFacts(ref);
+  if (!facts.length) return;
+  const list = element("dl", null, "directory-facts");
+  for (const [name, value] of facts)
+    list.append(element("dt", name), element("dd", value));
+  card.append(list);
+}
+function sourceActions(ref, u) {
+  const actions = element("div", null, "directory-actions");
+  const source = safeLink(
+    ref.referenceBasis === "official_programme_page"
+      ? "Official programme information"
+      : "Linked earlier source",
+    ref.source,
+  );
+  if (source) actions.append(source);
+  const site = safeLink("Official university website", u.website);
+  if (site) actions.append(site);
+  return actions;
+}
+function setShortlistButton(button, ref) {
+  const selected = shortlist.has(referenceKey(ref));
+  button.textContent = selected ? "Remove from shortlist" : "Add to shortlist";
+  button.setAttribute(
+    "aria-label",
+    button.textContent + " — " + ref.qualification,
+  );
+  button.setAttribute("aria-pressed", String(selected));
+}
+function refreshShortlistButtons() {
+  cardGrid.querySelectorAll("button[data-shortlist-key]").forEach((button) => {
+    const ref = references.find(
+      (r) => referenceKey(r) === button.dataset.shortlistKey,
+    );
+    if (ref) setShortlistButton(button, ref);
+  });
+}
+function toggleShortlist(ref, u, button) {
+  const key = referenceKey(ref);
+  if (shortlist.has(key)) shortlist.delete(key);
+  else if (shortlist.size >= 3) {
+    byId("directory-plan-status").textContent =
+      "You have selected three programmes. Remove one before adding another.";
+    return;
+  } else shortlist.set(key, { ref, u });
+  if (button) setShortlistButton(button, ref);
+  renderShortlist();
+  refreshShortlistButtons();
+}
+function renderShortlist() {
+  const plan = byId("directory-plan"),
+    cards = byId("directory-plan-cards");
+  plan.hidden = currentMode() !== "programmes" && !shortlist.size;
+  byId("directory-plan-status").textContent = shortlist.size
+    ? shortlist.size +
+      " of 3 programmes selected. " +
+      (shortlist.size < 2
+        ? "Add one more to compare."
+        : "Review the sources and verify the current intake.")
+    : "No programmes selected. Add a programme below to start.";
+  byId("directory-plan-clear").disabled = !shortlist.size;
+  byId("directory-download").disabled = !shortlist.size;
+  cards.replaceChildren(
+    ...[...shortlist.values()].map(({ ref, u }) => {
+      const card = element("article", null, "directory-plan-card");
+      card.append(
+        element("p", u.shortName || u.name, "directory-card-kicker"),
+        element("h3", ref.qualification),
+        element("p", routeText(ref), "directory-location"),
+        element("p", evidenceText(ref), "directory-evidence"),
+      );
+      appendFacts(card, ref);
+      card.append(
+        element(
+          "p",
+          ref.summary ||
+            "Check programme-specific requirements, campus and study mode with the university.",
+          "directory-note",
+        ),
+      );
+      const actions = sourceActions(ref, u);
+      const remove = element("button", "Remove from shortlist", "secondary");
+      remove.type = "button";
+      remove.setAttribute(
+        "aria-label",
+        "Remove from shortlist — " + ref.qualification,
+      );
+      remove.addEventListener("click", () => {
+        toggleShortlist(ref, u);
+        if (shortlist.size) byId("directory-plan-clear").focus();
+        else query.focus();
+      });
+      actions.prepend(remove);
+      card.append(actions);
+      return card;
+    }),
+  );
+}
 function createProgrammeCard(ref, u) {
   const card = element("article", null, "directory-card");
   card.append(
     element("p", u.shortName || u.name, "directory-card-kicker"),
     element("h2", ref.qualification),
     element("p", u.name, "directory-location"),
+    element("span", evidenceText(ref), "directory-evidence"),
+    element("p", routeText(ref), "directory-location"),
   );
-  card.append(
-    element(
-      "span",
-      ref.referenceBasis === "project_configured"
-        ? "Planning reference · project-configured"
-        : ref.sourceAcademicYear
-          ? "Planning reference · " + ref.sourceAcademicYear + " source"
-          : "Planning reference · source year not confirmed",
-      "directory-evidence",
-    ),
-  );
+  appendFacts(card, ref);
   card.append(
     element(
       "p",
-      "Confirm that this programme is offered for your intake, and check current requirements directly with the university.",
+      ref.summary ||
+        "Confirm that this programme is offered for your intake, and check current requirements directly with the university.",
       "directory-note",
     ),
   );
-  const actions = element("div", null, "directory-actions");
-  const source = safeLink("Linked earlier source", ref.source);
-  if (source) actions.append(source);
-  const website = safeLink("Official university website", u.website);
-  if (website) actions.append(website);
+  const actions = sourceActions(ref, u);
+  const button = element("button", null, "secondary");
+  button.type = "button";
+  button.dataset.shortlistKey = referenceKey(ref);
+  setShortlistButton(button, ref);
+  button.addEventListener("click", () => toggleShortlist(ref, u, button));
+  actions.prepend(button);
   card.append(actions);
   return card;
+}
+function downloadShortlist() {
+  const lines = [
+    "VARSITY VAULT — PUBLIC PROGRAMME PLANNING CHECKLIST",
+    "Not an admission result or submission. Confirm the intended intake directly with each university.",
+    "No personal academic results or identities are included.",
+    "",
+  ];
+  for (const { ref, u } of shortlist.values()) {
+    lines.push(
+      ref.qualification + " — " + u.name,
+      routeText(ref),
+      evidenceText(ref),
+      ...programmeFacts(ref).map(([name, value]) => name + ": " + value),
+    );
+    if (ref.source) lines.push("Programme source: " + ref.source);
+    if (u.website) lines.push("Official university: " + u.website);
+    lines.push(
+      "[ ] Confirm current intake, entry conditions and application deadline.",
+      "[ ] Confirm delivery site, study mode, required documents and official submission portal.",
+      "[ ] Ask the university about funding and any additional selection steps.",
+      "",
+    );
+  }
+  const url = URL.createObjectURL(
+    new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }),
+  );
+  const link = element("a");
+  link.href = url;
+  link.download = "varsity-vault-programme-checklist.txt";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function render() {
   const mode = currentMode(),
     q = norm(query.value),
     queryTokens = q.split(/\s+/).filter(Boolean);
   byId("directory-university-label").hidden = mode !== "programmes";
+  byId("directory-route-label").hidden = mode !== "programmes";
   query.placeholder =
     mode === "programmes"
       ? "E.g. engineering or Walter Sisulu"
@@ -150,8 +315,22 @@ function render() {
             u &&
             matchesProvince(u) &&
             (!university.value || university.value === u.id) &&
+            (!route.value || route.value === ref.entryRoute) &&
             queryTokens.every((t) =>
-              (matchingText(u) + " " + norm(ref.qualification)).includes(t),
+              (
+                matchingText(u) +
+                " " +
+                norm(
+                  [
+                    ref.qualification,
+                    ref.programmeCode,
+                    ref.searchKeywords,
+                    ref.deliveryCampus,
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                )
+              ).includes(t),
             )
           );
         });
@@ -172,6 +351,7 @@ function render() {
       (mode === "universities" ? " universities" : " planning references")
     : "No matching results. Try a different search or clear the filters.";
   more.hidden = rows.length <= limit;
+  renderShortlist();
 }
 async function load() {
   const version = ++requestVersion;
@@ -180,8 +360,16 @@ async function load() {
   more.hidden = true;
   try {
     const responses = await Promise.all([
-      fetch("/api/universities"),
-      fetch("/api/public-programmes"),
+      fetch(
+        document.body.dataset.directoryData === "static"
+          ? "/data/universities.json"
+          : "/api/universities",
+      ),
+      fetch(
+        document.body.dataset.directoryData === "static"
+          ? "/data/programmes.json"
+          : "/api/public-programmes",
+      ),
     ]);
     if (responses.some((r) => !r.ok)) throw new Error("Directory unavailable");
     const [directory, programmes] = await Promise.all(
@@ -225,9 +413,13 @@ function changed() {
 query.addEventListener("input", changed);
 province.addEventListener("change", changed);
 university.addEventListener("change", changed);
+route.addEventListener("change", changed);
 modes.forEach((mode) =>
   mode.addEventListener("change", () => {
-    if (currentMode() === "universities") university.value = "";
+    if (currentMode() === "universities") {
+      university.value = "";
+      route.value = "";
+    }
     changed();
   }),
 );
@@ -235,6 +427,7 @@ byId("directory-clear").addEventListener("click", () => {
   query.value = "";
   province.value = "";
   university.value = "";
+  route.value = "";
   changed();
   query.focus();
 });
@@ -243,4 +436,11 @@ more.addEventListener("click", () => {
   render();
 });
 retry.addEventListener("click", load);
+byId("directory-plan-clear").addEventListener("click", () => {
+  shortlist.clear();
+  renderShortlist();
+  refreshShortlistButtons();
+  query.focus();
+});
+byId("directory-download").addEventListener("click", downloadShortlist);
 load();

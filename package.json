@@ -21,7 +21,9 @@
     "data:seed": "node --env-file-if-exists=.env scripts/data.js",
     "admissions:load": "node --env-file-if-exists=.env scripts/load-admissions.js",
     "test:browser": "node scripts/verify-browser.mjs",
-    "audit:catalogue": "node scripts/audit-catalogue.mjs"
+    "audit:catalogue": "node scripts/audit-catalogue.mjs",
+    "build:public": "node scripts/build-public-finder.mjs",
+    "test:public-browser": "node scripts/verify-static-browser.mjs"
   },
   "dependencies": {
     "express": "5.3.0",

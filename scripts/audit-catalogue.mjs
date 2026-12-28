@@ -69,6 +69,18 @@ console.log(
       recordedConfirmedStudyModes: admissionProfiles.filter(
         (row) => row.config.confirmedStudyModes?.length,
       ).length,
+      publicReferences: publicReferences.length,
+      publicReferenceEntryRoutes: counts(
+        publicReferences,
+        (row) => row.entryRoute,
+      ),
+      independentlyReviewedProgrammeReferences: publicReferences
+        .filter((row) => row.referenceBasis === "official_programme_page")
+        .map((row) => ({
+          code: row.programmeCode,
+          checked: row.sourceCheckedDate,
+          route: row.entryRoute,
+        })),
       publicReferenceSourceLinks: publicReferences.filter((row) => row.source)
         .length,
       publicReferenceBasis: counts(

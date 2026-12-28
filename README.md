@@ -8,7 +8,11 @@ See the [implemented PostgreSQL ERD](docs/database/ERD.md), including security, 
 
 ## Public university discovery
 
-The guest directory at `/universities.html` includes 26 bundled university profiles and 260 programme planning references, with search, province filters and links to university sites. The public catalogue is generated solely from the bundled academic references; it does not access student records, draft staff policies or synthetic database records, and does not claim current 2028 offerings or eligibility. The current scoring engine is scoped to NSC school-leaver admissions; it does not establish advanced-diploma eligibility. Run `npm run audit:catalogue` to reproduce the bundled source inventory; see the [coverage report](docs/release/admissions-source-coverage.md).
+The guest directory at `/universities.html` includes 26 bundled university profiles, 260 bundled programme planning references and three separately checked WSU programme-page references (W60009, W60010 and W60020), with search, entry-route/ province filters and official links. Guests can compare up to three references and download a non-personal checklist without an account or marks. The public catalogue is generated solely from the bundled academic and separate public programme references; it does not access student records, draft staff policies or synthetic database records, and does not claim current 2028 offerings or eligibility. The current scoring engine is scoped to NSC school-leaver admissions; it does not establish advanced-diploma eligibility. Run `npm run audit:catalogue` to reproduce the bundled source inventory; see the [coverage report](docs/release/admissions-source-coverage.md).
+
+## Optional database-independent public finder
+
+Run `npm run build:public` into a new empty `dist-public/` directory to produce the real no-account public finder, with only the three public pages, whitelisted assets and 263 reference records. It offers discovery, search and shortlist comparison without any account, marks, storage backend, application or eligibility functions. It makes no API requests on the static host. The full Node/PostgreSQL app is unchanged. See [public finder release guide](docs/release/public-finder.md); no static hosting has been deployed.
 
 ## Admissions planning and school guidance
 
@@ -38,7 +42,7 @@ Set `TEST_DATABASE_URL` to a dedicated, empty PostgreSQL database whose name end
 
 The browser smoke script uses an in-memory test database and a loopback-only server. It verifies guest discovery, learner comparison, responsive navigation, private drafts, school-scoped teacher guidance, representative evidence boundaries, staff source review and confirmed-mode internal application creation. It never uses a production database.
 
-For a local test environment, install Playwright without adding it to the production dependency set, prepare its Chromium browser, then run `npm run test:browser`. Alternatively provide a local `BROWSER_TEST_CHROMIUM` executable and optional `PLAYWRIGHT_MODULE` path to a preinstalled Playwright module. `BROWSER_TEST_ARGS` may contain a JSON array of launch arguments for that local test browser. Optional `AXE_CORE_SCRIPT=/absolute/path/to/axe.min.js AXE_STRICT=1 npm run test:browser` runs WCAG 2.1 AA automated checks using a locally installed axe-core; it does not change Content Security Policy. Run `node scripts/build-icons.mjs --check` to verify the compact vendored icon asset.
+For a local test environment, install Playwright without adding it to the production dependency set, prepare its Chromium browser, then run `npm run test:browser`. Alternatively provide a local `BROWSER_TEST_CHROMIUM` executable and optional `PLAYWRIGHT_MODULE` path to a preinstalled Playwright module. `BROWSER_TEST_ARGS` may contain a JSON array of launch arguments for that local test browser. Optional `AXE_CORE_SCRIPT=/absolute/path/to/axe.min.js AXE_STRICT=1 npm run test:browser` runs WCAG 2.1 AA automated checks using a locally installed axe-core; it does not change Content Security Policy. Run `npm run test:public-browser` with the same local browser options to test the separate static export. Run `node scripts/build-icons.mjs --check` to verify the compact vendored icon asset.
 
 ## Render
 

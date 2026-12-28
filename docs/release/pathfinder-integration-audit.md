@@ -10,7 +10,8 @@ its Supabase project and all user databases remain untouched.
 
 | Area | Implementation |
 | --- | --- |
-| Guest discovery | A responsive, searchable directory of the 26 bundled South African university profiles and 260 programme planning references, with province and institution filters. Its static public API excludes staff drafts, learner records and synthetic database rows. |
+| Guest discovery | A responsive, searchable directory of the 26 bundled South African university profiles, 260 bundled planning references and three separately reviewed WSU programme-page references, with province, institution and entry-route filters. Guests can shortlist up to three, compare publicly available information and download a checklist without sign-in or personal data. Its static public API excludes staff drafts, learner records and synthetic database rows. |
+| Public-only release option | A genuine static finder can be built without a database or backend; three public pages, allowlisted assets, 263 planning references, memory-only shortlist and no account, marks, submissions or eligibility. The full app and existing host remain unchanged. See [release guide](public-finder.md). |
 | Personal planning | Compare two or three programmes against one saved exam snapshot, respecting each programme's exact configured scoring scale and subject rules. Show score gaps, missing files, unverified files and linked sources. Shortlist choices stay in the current tab; a downloadable checklist contains only public programme references and generic document types. |
 | Admissions truthfulness | All 261 bundled profiles had configured 2028 dates and older or unspecified source years. They remain useful for planning, not official application deadlines or confirmed eligibility. A searchable staff review queue distinguishes pending/reviewed/inactive source states. Unknown minima, dates and links can remain blank; current attestation requires official source, score, opening/closing dates, a confirmed programme-specific study mode and READY scoring rules. An optional campus note distinguishes actual programme delivery from a generic university campus directory. An unpublished closing time is not fabricated: on the closing date the internal platform conservatively asks the learner to check the university directly. Reimport preserves both reviewed sources and manual pending drafts. |
 | Source and qualification scope | The [source inventory](admissions-source-coverage.md) identifies 20 project-configured references, 10 incomplete Fort Hare scoring profiles, 10 unspecified source years and zero confirmed 2028 study modes; it explicitly excludes unsupported advanced-diploma eligibility. Guest references distinguish project-configured information from earlier published sources. |
@@ -32,7 +33,7 @@ available in the authenticated workspace.
 ## Verification
 
 - Node.js 24: syntax checks, regression tests and diff checks passed.
-- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **32/32
+- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **33/33
   tests passed**, including real schema initialization, account/role scope,
   application screening and stale-evidence rejection, unknown-source draft/attestation transitions, unconfirmed mode and empty attachment rejection, and disabled public
   registration and upload endpoints.
@@ -41,7 +42,7 @@ available in the authenticated workspace.
   keyboard navigation, privacy-preserving drafts, internal application
   tracking, teacher screening, the representative evidence boundary, staff source review and confirmed-mode internal application creation. Run
   the optional `npm run test:browser` in a local test environment.
-- Twelve public, learner and teacher browser screens/states were checked with local axe-core WCAG 2.1 AA rules; three serious automated findings were corrected (sign-in contrast, sign-in brand and application timeline accessible names). Final automated result: zero findings on those screens. This is not a certification or substitute for manual/assistive-technology testing.
+- Thirteen public, learner and teacher browser screens/states were checked with local axe-core WCAG 2.1 AA rules; three serious automated findings were corrected (sign-in contrast, sign-in brand and application timeline accessible names). Final automated result: zero findings on those screens and the three separately tested static finder pages/states. This is not a certification or substitute for manual/assistive-technology testing.
 - All academic and identity fixtures were isolated from external systems.
 
 Independent publisher-based checks are documented in [official worked score examples](official-score-examples.md). The WSU 2026 ordinary and named Foundation Phase exception cases, UCT 2027 ordinary and Science calculations, and Health Sciences reference arithmetic match their published values. The latter is explicitly not a runtime NBT model. The single-examination limitation for repeated final NSC subjects is now visible in UCT assessments and comparisons.
