@@ -50,6 +50,7 @@ const source = {
   closingTime: null,
   sourceClosingTime: null,
   closingTimeBasis: "not_published",
+  confirmedStudyModes: [{ id: 1, label: "Full-time" }],
   active: true,
 };
 test("all imported configured profiles disclose their provenance and cannot open an application", () => {
@@ -458,6 +459,24 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     ).status,
     400,
   );
+  const studyModes = await db.list("STUDY_MODES");
+  const fullTime = studyModes.find(
+      (mode) => mode.STUDY_MODE_NAME === "Full-time",
+    ),
+    partTime = studyModes.find((mode) => mode.STUDY_MODE_NAME === "Part-time");
+  assert.equal(
+    (
+      await writeOffering(endpoint, "PATCH", {
+        ...draft,
+        verified: true,
+        source: "https://university.example/2028",
+        minScore: 18,
+        openingDate: "2027-04-01",
+        closingDate: close,
+      })
+    ).status,
+    400,
+  );
   const attestation = await writeOffering(endpoint, "PATCH", {
     ...draft,
     verified: true,
@@ -465,6 +484,8 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     minScore: 18,
     openingDate: "2027-04-01",
     closingDate: close,
+    confirmedStudyModeIds: [Number(fullTime.STUDY_MODE_ID)],
+    deliveryCampusNote: "Verified test campus",
   });
   assert.equal(attestation.status, 200, await attestation.clone().text());
   const reviewed = JSON.parse(
@@ -472,6 +493,11 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   );
   assert.equal(reviewed.closingTimeBasis, "not_published");
   assert.equal(reviewed.sourceClosingTime, null);
+  assert.deepEqual(reviewed.confirmedStudyModes, [
+    { id: Number(fullTime.STUDY_MODE_ID), label: "Full-time" },
+  ]);
+  assert.equal(reviewed.deliveryCampusNote, "Verified test campus");
+
   assert.equal(hasCurrentAdmissionSource(reviewed, close), true);
   assert.ok(
     !(await db.dashboardOfferings({ unverified: true, limit: 20 })).some(
@@ -492,6 +518,64 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     (await db.dashboardOfferings({ unverified: true, limit: 20 })).some(
       (row) => row.UNI_QUAL_ID === createdId,
     ),
+  );
+  const metadata = await (await get("/api/documents", ownCookie)).json();
+  assert.equal(
+    metadata.documents.find(
+      (doc) => doc.DOCUMENT_NAME === "Grade 11 Final Report",
+    ).hasFile,
+    false,
+  );
+  assert.equal(
+    metadata.documents.find(
+      (doc) => doc.DOCUMENT_NAME === "Certified Copy of Identity Document",
+    ).hasFile,
+    true,
+  );
+  assert.ok(metadata.documents.every((doc) => !("DOCUMENT_BLOB" in doc)));
+  const openDay = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const closeDay = new Date(Date.now() + 30 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const openReview = await writeOffering(endpoint, "PATCH", {
+    ...draft,
+    verified: true,
+    source: "https://university.example/2028",
+    minScore: 18,
+    openingDate: openDay,
+    closingDate: closeDay,
+    confirmedStudyModeIds: [Number(fullTime.STUDY_MODE_ID)],
+  });
+  assert.equal(openReview.status, 200, await openReview.clone().text());
+  const apply = (mode) =>
+    fetch("http://127.0.0.1:" + server.address().port + "/api/applications", {
+      method: "POST",
+      headers: {
+        cookie: ownCookie,
+        "x-csrf-token": "test",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ offeringId: createdId, studyModeId: mode }),
+    });
+  const wrongMode = await apply(Number(partTime.STUDY_MODE_ID));
+  assert.equal(wrongMode.status, 409);
+  assert.match(await wrongMode.text(), /study mode is not confirmed/);
+  const missingFile = await apply(Number(fullTime.STUDY_MODE_ID));
+  assert.equal(missingFile.status, 409);
+  assert.match(await missingFile.text(), /Upload Grade 11 Final Report/);
+  const grade11Doc = metadata.documents.find(
+    (d) => d.DOCUMENT_NAME === "Grade 11 Final Report",
+  );
+  await db.update(
+    "DOCUMENTS",
+    { DOCUMENT_ID: grade11Doc.DOCUMENT_ID },
+    { DOCUMENT_BLOB: Buffer.from("synthetic test file") },
+  );
+  const successful = await apply(Number(fullTime.STUDY_MODE_ID));
+  assert.equal(successful.status, 200, await successful.clone().text());
+  assert.equal(
+    (await successful.json()).application.STUDY_MODE_ID,
+    fullTime.STUDY_MODE_ID,
   );
   const auditId = randomUUID();
   await db.insert("security.Audit", {

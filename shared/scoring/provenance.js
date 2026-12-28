@@ -29,6 +29,17 @@ export function hasCurrentAdmissionSource(
     typeof config.source === "string" &&
     config.source.startsWith("https://") &&
     Number.isFinite(config.minScore) &&
+    Array.isArray(config.confirmedStudyModes) &&
+    config.confirmedStudyModes.length > 0 &&
+    config.confirmedStudyModes.every(
+      (mode) =>
+        Number.isSafeInteger(mode.id) &&
+        mode.id > 0 &&
+        typeof mode.label === "string" &&
+        !!mode.label.trim(),
+    ) &&
+    new Set(config.confirmedStudyModes.map((mode) => mode.id)).size ===
+      config.confirmedStudyModes.length &&
     (!config.scoring || config.scoring.status === "READY") &&
     admissionDateValid(config.sourceClosingDate) &&
     admissionDateValid(config.sourceOpeningDate) &&
@@ -68,4 +79,18 @@ export function qualifyAssessment(result, config) {
       : "below_configured_minimum",
     status: "Planning estimate — 2028 requirements pending verification",
   };
+}
+
+// A directory rename must not silently change an older staff attestation.
+export function matchingStudyModes(config = {}, directory = []) {
+  const modes = Array.isArray(config.confirmedStudyModes)
+    ? config.confirmedStudyModes
+    : [];
+  return directory.filter((mode) =>
+    modes.some(
+      (confirmed) =>
+        String(confirmed.id) === String(mode.STUDY_MODE_ID) &&
+        confirmed.label === mode.STUDY_MODE_NAME,
+    ),
+  );
 }

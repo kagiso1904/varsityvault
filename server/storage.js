@@ -277,6 +277,18 @@ export class LocalStore extends Store {
       .all(auditLimit(limit))
       .map(cloneRow);
   }
+  async documentMetadata(personId) {
+    const columns = Object.keys(info("DOCUMENTS").columns)
+      .filter((key) => key !== "DOCUMENT_BLOB")
+      .map((key) => '"' + key + '"')
+      .join(",");
+    return this.db
+      .prepare(
+        `SELECT ${columns},CASE WHEN length(DOCUMENT_BLOB)>0 THEN 1 ELSE 0 END AS "hasFile" FROM ${this.name("DOCUMENTS")} WHERE PERSON_ID=?`,
+      )
+      .all(personId)
+      .map((row) => ({ ...cloneRow(row), hasFile: Boolean(row.hasFile) }));
+  }
   async documentEvidence(personId, verifiedId) {
     return this.db
       .prepare(
@@ -333,7 +345,7 @@ export class LocalStore extends Store {
     limit = 8,
   } = {}) {
     const currentSource =
-      "(json_extract(C.PAYLOAD,'$.status')='verified' AND json_extract(C.PAYLOAD,'$.intake')=2028 AND json_extract(C.PAYLOAD,'$.sourceAcademicYear')=2028 AND json_extract(C.PAYLOAD,'$.approvalBasis')='manual_source_attestation' AND json_extract(C.PAYLOAD,'$.calendarBasis')='official_source' AND json_extract(C.PAYLOAD,'$.sourceClosingDate')=O.APPLICATION_CLOSING_DATE AND json_extract(C.PAYLOAD,'$.sourceOpeningDate')=json_extract(C.PAYLOAD,'$.openingDate') AND json_extract(C.PAYLOAD,'$.sourceOpeningDate')<=json_extract(C.PAYLOAD,'$.sourceClosingDate') AND ((json_extract(C.PAYLOAD,'$.closingTimeBasis')='official_source' AND json_extract(C.PAYLOAD,'$.sourceClosingTime')=json_extract(C.PAYLOAD,'$.closingTime')) OR (json_extract(C.PAYLOAD,'$.closingTimeBasis')='not_published' AND json_extract(C.PAYLOAD,'$.closingTime') IS NULL AND json_extract(C.PAYLOAD,'$.sourceClosingTime') IS NULL)) AND json_extract(C.PAYLOAD,'$.source') LIKE 'https://%' AND typeof(json_extract(C.PAYLOAD,'$.minScore')) IN ('integer','real') AND (json_extract(C.PAYLOAD,'$.scoring') IS NULL OR json_extract(C.PAYLOAD,'$.scoring.status')='READY'))";
+      "(json_extract(C.PAYLOAD,'$.status')='verified' AND json_extract(C.PAYLOAD,'$.intake')=2028 AND json_extract(C.PAYLOAD,'$.sourceAcademicYear')=2028 AND json_extract(C.PAYLOAD,'$.approvalBasis')='manual_source_attestation' AND json_extract(C.PAYLOAD,'$.calendarBasis')='official_source' AND json_extract(C.PAYLOAD,'$.sourceClosingDate')=O.APPLICATION_CLOSING_DATE AND json_extract(C.PAYLOAD,'$.sourceOpeningDate')=json_extract(C.PAYLOAD,'$.openingDate') AND json_extract(C.PAYLOAD,'$.sourceOpeningDate')<=json_extract(C.PAYLOAD,'$.sourceClosingDate') AND ((json_extract(C.PAYLOAD,'$.closingTimeBasis')='official_source' AND json_extract(C.PAYLOAD,'$.sourceClosingTime')=json_extract(C.PAYLOAD,'$.closingTime')) OR (json_extract(C.PAYLOAD,'$.closingTimeBasis')='not_published' AND json_extract(C.PAYLOAD,'$.closingTime') IS NULL AND json_extract(C.PAYLOAD,'$.sourceClosingTime') IS NULL)) AND json_extract(C.PAYLOAD,'$.source') LIKE 'https://%' AND json_array_length(C.PAYLOAD,'$.confirmedStudyModes')>0 AND typeof(json_extract(C.PAYLOAD,'$.minScore')) IN ('integer','real') AND (json_extract(C.PAYLOAD,'$.scoring') IS NULL OR json_extract(C.PAYLOAD,'$.scoring.status')='READY'))";
     const c = this.name("security.Policies"),
       u = this.name("UNI_QUALIFICATIONS"),
       uni = this.name("UNIVERSITIES"),
@@ -604,6 +616,18 @@ export class PostgresStore extends Store {
     ).rows;
   }
 
+  async documentMetadata(personId) {
+    const columns = Object.keys(info("DOCUMENTS").columns)
+      .filter((key) => key !== "DOCUMENT_BLOB")
+      .map(quote)
+      .join(",");
+    return (
+      await this.query(
+        `SELECT ${columns},COALESCE(octet_length("DOCUMENT_BLOB")>0,FALSE) AS "hasFile" FROM ${this.name("DOCUMENTS")} WHERE "PERSON_ID"=$1`,
+        [personId],
+      )
+    ).rows;
+  }
   async documentEvidence(personId, verifiedId) {
     const result = await this.query(
       `SELECT "DOCUMENT_TYPE_ID", COUNT(*) AS recorded, COUNT(*) FILTER (WHERE octet_length("DOCUMENT_BLOB")>0) AS uploaded, COUNT(*) FILTER (WHERE octet_length("DOCUMENT_BLOB")>0 AND "VERIFICATION_STATUS_ID"=$1) AS verified FROM ${this.name("DOCUMENTS")} WHERE "PERSON_ID"=$2 GROUP BY "DOCUMENT_TYPE_ID"`,
@@ -703,7 +727,7 @@ export class PostgresStore extends Store {
   } = {}) {
     const state = "(C.PAYLOAD::jsonb ->> 'status')";
     const intake = "(C.PAYLOAD::jsonb ->> 'intake')";
-    const currentSource = `(${state} = 'verified' AND ${intake} = '2028' AND (C.PAYLOAD::jsonb ->> 'sourceAcademicYear') = '2028' AND (C.PAYLOAD::jsonb ->> 'approvalBasis') = 'manual_source_attestation' AND (C.PAYLOAD::jsonb ->> 'calendarBasis') = 'official_source' AND (C.PAYLOAD::jsonb ->> 'sourceClosingDate') = O.APPLICATION_CLOSING_DATE::text AND (C.PAYLOAD::jsonb ->> 'sourceOpeningDate')=(C.PAYLOAD::jsonb ->> 'openingDate') AND (C.PAYLOAD::jsonb ->> 'sourceOpeningDate') <= (C.PAYLOAD::jsonb ->> 'sourceClosingDate') AND (((C.PAYLOAD::jsonb ->> 'closingTimeBasis')='official_source' AND (C.PAYLOAD::jsonb ->> 'sourceClosingTime')=(C.PAYLOAD::jsonb ->> 'closingTime')) OR ((C.PAYLOAD::jsonb ->> 'closingTimeBasis')='not_published' AND (C.PAYLOAD::jsonb ->> 'closingTime') IS NULL AND (C.PAYLOAD::jsonb ->> 'sourceClosingTime') IS NULL)) AND (C.PAYLOAD::jsonb ->> 'source') LIKE 'https://%' AND jsonb_typeof(C.PAYLOAD::jsonb -> 'minScore') = 'number' AND ((C.PAYLOAD::jsonb ->> 'scoring') IS NULL OR (C.PAYLOAD::jsonb -> 'scoring' ->> 'status')='READY'))`;
+    const currentSource = `(${state} = 'verified' AND ${intake} = '2028' AND (C.PAYLOAD::jsonb ->> 'sourceAcademicYear') = '2028' AND (C.PAYLOAD::jsonb ->> 'approvalBasis') = 'manual_source_attestation' AND (C.PAYLOAD::jsonb ->> 'calendarBasis') = 'official_source' AND (C.PAYLOAD::jsonb ->> 'sourceClosingDate') = O.APPLICATION_CLOSING_DATE::text AND (C.PAYLOAD::jsonb ->> 'sourceOpeningDate')=(C.PAYLOAD::jsonb ->> 'openingDate') AND (C.PAYLOAD::jsonb ->> 'sourceOpeningDate') <= (C.PAYLOAD::jsonb ->> 'sourceClosingDate') AND (((C.PAYLOAD::jsonb ->> 'closingTimeBasis')='official_source' AND (C.PAYLOAD::jsonb ->> 'sourceClosingTime')=(C.PAYLOAD::jsonb ->> 'closingTime')) OR ((C.PAYLOAD::jsonb ->> 'closingTimeBasis')='not_published' AND (C.PAYLOAD::jsonb ->> 'closingTime') IS NULL AND (C.PAYLOAD::jsonb ->> 'sourceClosingTime') IS NULL)) AND (C.PAYLOAD::jsonb ->> 'source') LIKE 'https://%' AND (CASE WHEN jsonb_typeof(C.PAYLOAD::jsonb -> 'confirmedStudyModes')='array' THEN jsonb_array_length(C.PAYLOAD::jsonb -> 'confirmedStudyModes')>0 ELSE FALSE END) AND jsonb_typeof(C.PAYLOAD::jsonb -> 'minScore') = 'number' AND ((C.PAYLOAD::jsonb ->> 'scoring') IS NULL OR (C.PAYLOAD::jsonb -> 'scoring' ->> 'status')='READY'))`;
     const window = !unverified && closingFrom && closingTo;
     const params = window ? [closingFrom, closingTo] : [];
     const filter = unverified

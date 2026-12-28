@@ -466,9 +466,20 @@ try {
     false,
   );
   await ap.locator('input[name="source"]').fill("https://example.test/2028");
-  await ap.locator('input[name="openingDate"]').fill("2027-04-01");
-  await ap.locator('input[name="closingDate"]').fill("2027-09-30");
+  await ap
+    .locator('input[name="openingDate"]')
+    .fill(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+  await ap
+    .locator('input[name="closingDate"]')
+    .fill(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
   await ap.locator('input[name="minScore"]').fill("18");
+  await ap
+    .locator('select[name="confirmedStudyModeIds"]')
+    .selectOption({ label: "Full-time" });
+  await ap
+    .locator('input[name="deliveryCampusNote"]')
+    .fill("Verified test campus");
+
   await ap.getByRole("button", { name: "Save staff attestation" }).click();
   await ap.waitForFunction(() =>
     [...document.querySelectorAll('[data-offering-state="reviewed"]')].some(
@@ -482,8 +493,71 @@ try {
   );
   assert.equal(errors.length, 0, errors.join("\n"));
   await actx.close();
+  const nextLearnerToken = randomUUID();
+  await db.insert("security.Sessions", {
+    TOKEN_HASH: digest(nextLearnerToken),
+    PERSON_ID: learner.PERSON_ID,
+    CSRF: "test",
+    EXPIRES: new Date(Date.now() + 600000).toISOString(),
+  });
+  const nextCtx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  await nextCtx.addCookies([
+    { name: "vv_session", value: nextLearnerToken, url },
+  ]);
+  const nextPage = await nextCtx.newPage();
+  nextPage.on("pageerror", (e) => errors.push(e.message));
+  const qual = (
+    await db.list("QUALIFICATIONS", { QUAL_NAME: "Unpublished test programme" })
+  )[0];
+  const nextOffering = (
+    await db.list("UNI_QUALIFICATIONS", { QUAL_ID: qual.QUAL_ID })
+  )[0];
+  await nextPage.goto(
+    url +
+      "/learner/requirements.html?offeringId=" +
+      nextOffering.UNI_QUAL_ID +
+      "&examTypeId=" +
+      ex.EXAM_TYPE_ID,
+  );
+  await nextPage.locator("#study-mode").waitFor();
+  const modeOptions = await nextPage
+    .locator("#study-mode option")
+    .allTextContents();
+  assert.equal(
+    modeOptions.some((label) => label.trim() === "Part-time"),
+    false,
+  );
+  assert.equal(
+    modeOptions.some((label) => label.trim() === "Full-time"),
+    true,
+  );
+  assert.match(
+    await nextPage.locator(".qualification-information").innerText(),
+    /Verified test campus/,
+  );
+  await nextPage.locator("#study-mode").selectOption({ label: "Full-time" });
+  await nextPage.locator("#application-confirm").check();
+  await nextPage
+    .getByRole("button", { name: "Record internal application" })
+    .click();
+  await nextPage.waitForFunction(() =>
+    document
+      .querySelector("#feedback")
+      ?.textContent.includes("Internal application recorded"),
+  );
+  assert.equal(
+    await db.count("APPLICATIONS", {
+      UNI_QUAL_ID: nextOffering.UNI_QUAL_ID,
+      LEARNER_ID: learner.PERSON_ID,
+    }),
+    1,
+  );
+  await nextCtx.close();
+  assert.equal(errors.length, 0, errors.join("\n"));
   console.log(
-    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening, representative evidence scope and staff source review",
+    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening, representative evidence scope, staff source review and confirmed-mode internal application creation",
   );
 } finally {
   await browser?.close();

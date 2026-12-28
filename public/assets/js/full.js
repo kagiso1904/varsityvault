@@ -6,6 +6,7 @@ import {
 import {
   admissionEvidenceLabel,
   hasCurrentAdmissionSource,
+  matchingStudyModes,
 } from "/shared/scoring/provenance.js";
 import { assessSubjects } from "/shared/scoring/subjects.js";
 import {
@@ -1715,6 +1716,23 @@ function qualificationInformation(o, demoOffering = false) {
       </p>
       <p><strong>Intake</strong><br />${esc(config.intake || 2028)}</p>
       <p>
+        <strong>Qualification delivery campus</strong
+        ><br />${hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) && config.deliveryCampusNote ? esc(config.deliveryCampusNote) : "Not confirmed — check the university"}
+      </p>
+      <p>
+        <strong>Programme study modes</strong><br />${
+          hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) &&
+          matchingStudyModes(config, catalog.studyModes || []).length
+            ? esc(
+                matchingStudyModes(config, catalog.studyModes)
+                  .map((mode) => mode.STUDY_MODE_NAME)
+                  .join(", "),
+              )
+            : "Not confirmed — check the university"
+        }
+      </p>
+
+      <p>
         <strong
           >Minimum
           ${config.scoring ? esc(config.scoring.label || "admission score") : "APS"}</strong
@@ -1923,7 +1941,7 @@ async function comparisonPage() {
   show(
     title(
       "Compare university programmes",
-      "Use one saved examination milestone to compare up to three qualifications. Check the official source before relying on a result.",
+      "For NSC school-leaver entry, compare up to three qualifications using one saved examination milestone. Other qualification routes need separate university confirmation.",
     ),
   );
   // Compare programmes without creating an application or persisting marks.
@@ -2115,6 +2133,20 @@ async function comparisonPage() {
         ${a.missingDocuments.length ? "<p>Files still needed:</p><ul>" + a.missingDocuments.map((name) => "<li>" + esc(name) + "</li>").join("") + "</ul>" : ""}
         ${a.unverifiedDocuments.length ? "<p>Uploaded, awaiting verification:</p><ul>" + a.unverifiedDocuments.map((name) => "<li>" + esc(name) + "</li>").join("") + "</ul>" : ""}
         ${!a.missingDocuments.length && !a.unverifiedDocuments.length ? "<p>All configured initial files are recorded as verified. Confirm any additional university requirements.</p>" : ""}
+        <p><strong>Study modes:</strong> ${
+          hasCurrentAdmissionSource(
+            offered.config,
+            offered.APPLICATION_CLOSING_DATE,
+          ) &&
+          matchingStudyModes(offered.config, catalog.studyModes || []).length
+            ? esc(
+                matchingStudyModes(offered.config, catalog.studyModes)
+                  .map((mode) => mode.STUDY_MODE_NAME)
+                  .join(", "),
+              )
+            : "Not confirmed"
+        }</p>
+        <p><strong>Delivery campus:</strong> ${hasCurrentAdmissionSource(offered.config, offered.APPLICATION_CLOSING_DATE) && offered.config.deliveryCampusNote ? esc(offered.config.deliveryCampusNote) : "Not confirmed"}</p>
         <p><strong>Closing / planning date:</strong> ${esc(qualificationDate(offered.APPLICATION_CLOSING_DATE))}</p>
         <div class="actions">${source ? '<a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Linked university source</a>' : ""}
         ${link("/learner/requirements.html?offeringId=" + encodeURIComponent(offered.UNI_QUAL_ID) + "&examTypeId=" + encodeURIComponent(examTypeId), "Review programme")}</div></article>`;
@@ -2303,7 +2335,8 @@ async function requirements() {
         (type) =>
           !learnerDocuments.some(
             (doc) =>
-              String(doc.DOCUMENT_TYPE_ID) === String(type.DOCUMENT_TYPE_ID),
+              String(doc.DOCUMENT_TYPE_ID) === String(type.DOCUMENT_TYPE_ID) &&
+              doc.hasFile === true,
           ),
       ),
       closingDate = String(o?.APPLICATION_CLOSING_DATE || "").slice(0, 10),
@@ -2315,14 +2348,18 @@ async function requirements() {
             String(item.UNI_QUAL_ID) === String(o.UNI_QUAL_ID) &&
             Number(item.ACADEMIC_YEAR) === 2028,
         ),
-      studyModesAvailable =
-        Array.isArray(catalog.studyModes) && catalog.studyModes.length > 0,
+      availableStudyModes =
+        o && hasCurrentAdmissionSource(o.config, o.APPLICATION_CLOSING_DATE)
+          ? matchingStudyModes(o.config, catalog.studyModes || [])
+          : [],
+      studyModesAvailable = availableStudyModes.length > 0,
       ready =
         !!assessment.eligible &&
         isApplicationMilestone &&
         !missingDocs.length &&
         learnerRecordsLoaded &&
         deadlineOpen &&
+        studyModesAvailable &&
         !alreadyApplied;
     const readiness = o
       ? /* HTML */ `
@@ -2369,6 +2406,10 @@ async function requirements() {
                   `
                 : ""
             }
+            <li class="${studyModesAvailable ? "is-ready" : "is-pending"}">
+              <span>${studyModesAvailable ? "Ready" : "Check"}</span
+              >${studyModesAvailable ? "Confirmed study mode options: " + esc(availableStudyModes.map((mode) => mode.STUDY_MODE_NAME).join(", ")) : "Programme-specific study modes have not been confirmed. Check the university source."}
+            </li>
             <li class="${deadlineOpen ? "is-ready" : "is-pending"}">
               <span
                 >${esc(learnerAvailability(o?.availability || (deadlineOpen ? "Open" : "Closed")))}</span
@@ -2471,21 +2512,22 @@ async function requirements() {
                                         <option value="" selected disabled>
                                           Choose a study mode
                                         </option>
-                                        ${select(catalog.studyModes, "STUDY_MODE_ID", "STUDY_MODE_NAME")}
+                                        ${select(availableStudyModes, "STUDY_MODE_ID", "STUDY_MODE_NAME")}
                                       </select>
                                     </label>
                                   `
                                 : /* HTML */ `
                                     <div class="notice" role="status">
                                       <strong
-                                        >Study modes are not configured</strong
+                                        >Study modes are not confirmed for this
+                                        programme</strong
                                       >
                                       <p>
-                                        Ask the IT administrator to add
-                                        Full-time or Part-time in Academic
-                                        Lookups. Applications cannot be
-                                        submitted until a study mode is
-                                        available.
+                                        Check the official programme source or
+                                        ask your institution to review its
+                                        actual study modes. Internal
+                                        applications cannot be recorded using an
+                                        assumed mode.
                                       </p>
                                     </div>
                                   `
@@ -2505,7 +2547,7 @@ async function requirements() {
                                         </span>
                                       </label>
                                       <button id="apply" type="button">
-                                        Submit application
+                                        Record internal application
                                         <i
                                           data-lucide="arrow-right"
                                           aria-hidden="true"
@@ -2807,13 +2849,14 @@ async function documentsPage() {
             <td>${esc(d.UPLOAD_DATE)}</td>
             <td>${esc(verifiedLabel(d.VERIFICATION_STATUS_ID))}</td>
             <td>
-              <a href="/api/documents/${d.DOCUMENT_ID}/download">Download</a>
+              ${d.hasFile ? '<a href="/api/documents/' + encodeURIComponent(d.DOCUMENT_ID) + '/download">Download</a>' : '<span class="muted">No file uploaded</span>'}
               ${
                 user.role === "teacher"
                   ? /* HTML */ `
                       <button
                         class="secondary compact"
                         data-doc="${d.DOCUMENT_ID}"
+                        ${d.hasFile ? "" : "disabled"}
                       >
                         Verify
                       </button>
@@ -3012,7 +3055,7 @@ function applicationEvidenceMarkup(out) {
             <td>${esc(d.DOCUMENT_NAME)}</td>
             <td>${esc(verifiedLabel(d.VERIFICATION_STATUS_ID))}</td>
             <td>
-              <a href="/api/documents/${d.DOCUMENT_ID}/download">Download</a>
+              ${d.hasFile ? '<a href="/api/documents/' + encodeURIComponent(d.DOCUMENT_ID) + '/download">Download</a>' : '<span class="muted">No file uploaded</span>'}
             </td>
           </tr>
         `,
@@ -5297,6 +5340,29 @@ async function offeringAdmin() {
                   cutoff.</span
                 >
               </label>
+              <label class="search"
+                >Programme study modes confirmed in official source
+                <select name="confirmedStudyModeIds" multiple size="3">
+                  ${select(catalog.studyModes, "STUDY_MODE_ID", "STUDY_MODE_NAME")}
+                </select>
+                <span class="form-help"
+                  >Choose only actual modes listed for this qualification. Leave
+                  empty if unknown; at least one confirmed mode is required for
+                  source attestation.</span
+                >
+              </label>
+              <label class="search"
+                >Delivery campus details (if published)
+                <input
+                  name="deliveryCampusNote"
+                  maxlength="200"
+                  placeholder="Leave blank if the programme campus is not confirmed"
+                />
+                <span class="form-help"
+                  >Confirm the qualification's delivery campus, not only the
+                  university's campus directory.</span
+                >
+              </label>
               <label>
                 Offering availability
                 <select name="active">
@@ -5431,8 +5497,8 @@ async function offeringAdmin() {
                     class="inline-checkbox"
                   />
                   I manually checked this qualification’s 2028 intake, complete
-                  scoring rules, subject and alternative routes, and
-                  opening/closing dates against the official source. I have
+                  scoring rules, subject and alternative routes, study modes,
+                  and opening/closing dates against the official source. I have
                   entered a closing time only if officially published. This is a
                   staff attestation, not independent verification by Varsity
                   Vault.
@@ -5486,7 +5552,13 @@ async function offeringAdmin() {
   filterOfferings();
   const syncVerification = () => {
     const verify = form.elements.namedItem("verified").checked;
-    for (const field of ["closingDate", "openingDate", "minScore", "source"])
+    for (const field of [
+      "closingDate",
+      "openingDate",
+      "minScore",
+      "source",
+      "confirmedStudyModeIds",
+    ])
       form.elements.namedItem(field).required = verify;
     document.querySelector("#offering-submit").textContent = verify
       ? "Save staff attestation"
@@ -5633,6 +5705,9 @@ async function offeringAdmin() {
         : data.offerings.find((x) => String(x.UNI_QUAL_ID) === editing)?.config
             .subjectMinimums || {};
     b.active = b.active !== "no";
+    b.confirmedStudyModeIds = [
+      ...form.elements.confirmedStudyModeIds.selectedOptions,
+    ].map((o) => Number(o.value));
     b.requiredDocumentIds = [
       ...form.elements.requiredDocumentIds.selectedOptions,
     ].map((o) => Number(o.value));
@@ -5740,6 +5815,7 @@ async function offeringAdmin() {
             ? item.config.closingTime || ""
             : "",
         active: item.config.active === false ? "no" : "yes",
+        deliveryCampusNote: item.config.deliveryCampusNote || "",
         scoringMode: item.config.scoring?.mode || "standard",
         scoreLabel: item.config.scoring?.label || "Academic score",
         scoreCount: item.config.scoring?.count || 6,
@@ -5778,6 +5854,12 @@ async function offeringAdmin() {
       for (const option of form.elements.scoreExclude.options)
         option.selected = (item.config.scoring?.exclude || []).includes(
           option.value,
+        );
+      for (const option of form.elements.confirmedStudyModeIds.options)
+        option.selected = (item.config.confirmedStudyModes || []).some(
+          (mode) =>
+            String(mode.id) === option.value &&
+            mode.label === option.textContent.trim(),
         );
       for (const option of form.elements.requiredDocumentIds.options)
         option.selected = (item.config.requiredDocumentIds || []).includes(

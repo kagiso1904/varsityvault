@@ -73,6 +73,17 @@ export function planningChecklist(comparisons) {
             : " (closing time not published; contact university)"
           : ""),
       "Linked source: " + source(config.source),
+      "Study modes: " +
+        (current
+          ? config.confirmedStudyModes
+              .map((mode) => line(mode.label))
+              .join(", ")
+          : "Not confirmed"),
+      "Delivery campus: " +
+        (current && config.deliveryCampusNote
+          ? line(config.deliveryCampusNote)
+          : "Not confirmed"),
+
       "Configured initial document checklist (confirm additional requirements):",
     );
     const names = Array.isArray(result.requiredDocuments)

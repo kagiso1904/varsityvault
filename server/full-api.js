@@ -68,6 +68,7 @@ import {
   hasCurrentAdmissionSource,
   admissionDateValid,
   admissionTimeValid,
+  matchingStudyModes,
 } from "../shared/scoring/provenance.js";
 import { latestMilestone } from "../shared/scoring/milestones.js";
 import { assessSubjects, curriculum } from "../shared/scoring/subjects.js";
@@ -394,6 +395,22 @@ async function checkApplicationTransition(db, u, a, target) {
   const l = await one(db, "LEARNERS", { PERSON_ID: a.LEARNER_ID });
   const verified = await verificationId(db, "Verified");
   const programme = await offering(db, a.UNI_QUAL_ID);
+  if (["Provisionally Accepted", "Admitted"].includes(target)) {
+    const mode = await one(db, "STUDY_MODES", {
+      STUDY_MODE_ID: a.STUDY_MODE_ID,
+    });
+    if (
+      !hasCurrentAdmissionSource(
+        programme.config,
+        programme.APPLICATION_CLOSING_DATE,
+      ) ||
+      !matchingStudyModes(programme.config, [mode]).length
+    )
+      throw bad(
+        "The application's study mode must be confirmed in the current official programme source.",
+        409,
+      );
+  }
   const final = ["Final Matric Verified", "Admitted"].includes(target);
   const positive = [
     "Screened by Career Teacher",
@@ -417,22 +434,17 @@ async function checkApplicationTransition(db, u, a, target) {
             : "Grade 11 results must still be verified before provisional acceptance.",
         409,
       );
+    const documentEvidence = new Map(
+      (await db.documentEvidence(l.PERSON_ID, verified)).map((row) => [
+        String(row.DOCUMENT_TYPE_ID),
+        row,
+      ]),
+    );
     if (final) {
       const type = await one(db, "DOCUMENT_TYPES", {
         DOCUMENT_TYPE_NAME: "Final NSC Certificate",
       });
-      if (
-        !(
-          await db.list("DOCUMENTS", {
-            PERSON_ID: l.PERSON_ID,
-            DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
-          })
-        ).some(
-          (d) =>
-            sameId(d.VERIFICATION_STATUS_ID, verified) &&
-            d.DOCUMENT_BLOB?.length,
-        )
-      )
+      if (!documentEvidence.get(String(type.DOCUMENT_TYPE_ID))?.verified)
         throw bad(
           "Verified final NSC results and certificate are required.",
           409,
@@ -441,17 +453,7 @@ async function checkApplicationTransition(db, u, a, target) {
       for (const type of (await db.list("DOCUMENT_TYPES")).filter((t) =>
         isRequiredBeforeProvisional(t, programme.config),
       )) {
-        const documents = await db.list("DOCUMENTS", {
-          PERSON_ID: l.PERSON_ID,
-          DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
-        });
-        if (
-          !documents.some(
-            (d) =>
-              sameId(d.VERIFICATION_STATUS_ID, verified) &&
-              d.DOCUMENT_BLOB?.length,
-          )
-        )
+        if (!documentEvidence.get(String(type.DOCUMENT_TYPE_ID))?.verified)
           throw bad(
             target === "Screened by Career Teacher"
               ? "Verify mandatory documents first."
@@ -519,6 +521,24 @@ async function applicationEvidenceChecklist(db, a, current) {
   ];
   const types = await db.list("DOCUMENT_TYPES");
   const programme = await offering(db, a.UNI_QUAL_ID);
+  if (current !== "Submitted") {
+    const mode = await one(db, "STUDY_MODES", {
+      STUDY_MODE_ID: a.STUDY_MODE_ID,
+    });
+    const confirmed =
+      hasCurrentAdmissionSource(
+        programme.config,
+        programme.APPLICATION_CLOSING_DATE,
+      ) && matchingStudyModes(programme.config, [mode]).length > 0;
+    checklist.push({
+      label: "Programme-specific study mode",
+      ready: confirmed,
+      detail: confirmed
+        ? mode.STUDY_MODE_NAME + " is confirmed by the reviewed source."
+        : "Confirm the selected study mode with the current official programme source before acceptance.",
+      owner: "University staff",
+    });
+  }
   const required = final
     ? types.filter(
         (type) => type.DOCUMENT_TYPE_NAME === "Final NSC Certificate",
@@ -533,19 +553,16 @@ async function applicationEvidenceChecklist(db, a, current) {
       detail: "Add the final certificate type in document reference data.",
       owner: "IT administrator",
     });
-  const documents = await db.list("DOCUMENTS", {
-    PERSON_ID: learner.PERSON_ID,
-  });
+  const evidence = new Map(
+    (await db.documentEvidence(learner.PERSON_ID, verified)).map((row) => [
+      String(row.DOCUMENT_TYPE_ID),
+      row,
+    ]),
+  );
   for (const type of required) {
-    const files = documents.filter((file) =>
-      sameId(file.DOCUMENT_TYPE_ID, type.DOCUMENT_TYPE_ID),
-    );
-    const uploaded = files.some((file) => file.DOCUMENT_BLOB?.length);
-    const approved = files.some(
-      (file) =>
-        file.DOCUMENT_BLOB?.length &&
-        sameId(file.VERIFICATION_STATUS_ID, verified),
-    );
+    const info = evidence.get(String(type.DOCUMENT_TYPE_ID));
+    const uploaded = Boolean(info?.uploaded),
+      approved = Boolean(info?.verified);
     checklist.push({
       label: type.DOCUMENT_TYPE_NAME,
       ready: approved,
@@ -2059,8 +2076,7 @@ export function fullApi(
         const l = await scopedLearner(db, u, id(req.query.learnerId));
         personId = l.PERSON_ID;
       }
-      const docs = await db.list("DOCUMENTS", { PERSON_ID: personId });
-      return { documents: docs.map(({ DOCUMENT_BLOB, ...d }) => d) };
+      return { documents: await db.documentMetadata(personId) };
     }),
   );
   router.post(
@@ -2320,6 +2336,11 @@ export function fullApi(
         check = await assessment(db, u, offerId, exam.EXAM_TYPE_ID);
       if (!check.eligible)
         throw bad(check.status + ": " + check.issues.join(" "), 409);
+      if (!matchingStudyModes(check.offering.config, [studyMode]).length)
+        throw bad(
+          "That study mode is not confirmed for this qualification. Choose a mode listed in the reviewed programme source.",
+          409,
+        );
       const closes = check.offering.APPLICATION_CLOSING_DATE;
       if (offeringAvailability(check.offering.config, closes) !== "Open")
         throw bad(
@@ -2336,14 +2357,18 @@ export function fullApi(
         ).length
       )
         throw bad("You already applied for this qualification in 2028.", 409);
+      const documentEvidence = new Map(
+        (
+          await db.documentEvidence(
+            u.personId,
+            await verificationId(db, "Verified"),
+          )
+        ).map((row) => [String(row.DOCUMENT_TYPE_ID), row]),
+      );
       for (const type of (await db.list("DOCUMENT_TYPES")).filter((t) =>
         isRequiredBeforeProvisional(t, check.offering.config),
       )) {
-        const docs = await db.list("DOCUMENTS", {
-          PERSON_ID: u.personId,
-          DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
-        });
-        if (!docs.some((d) => d.DOCUMENT_BLOB?.length))
+        if (!documentEvidence.get(String(type.DOCUMENT_TYPE_ID))?.uploaded)
           throw bad(
             "Upload " + type.DOCUMENT_TYPE_NAME + " before submitting.",
             409,
@@ -2381,7 +2406,7 @@ export function fullApi(
       await history(db, a, "Submitted", u);
       return {
         application: a,
-        message: "Application submitted for teacher screening.",
+        message: "Internal application recorded for career educator screening.",
       };
     }),
   );
@@ -2451,7 +2476,7 @@ export function fullApi(
         });
       }
       const allowedIds = new Set(examRows.map((e) => String(e.EXAM_TYPE_ID)));
-      let docs = await db.list("DOCUMENTS", { PERSON_ID: learner.PERSON_ID });
+      let docs = await db.documentMetadata(learner.PERSON_ID);
       if (representative) {
         const programme = await offering(db, a.UNI_QUAL_ID);
         const types = new Map(
@@ -2462,7 +2487,7 @@ export function fullApi(
         );
         docs = docs.filter(
           (d) =>
-            d.DOCUMENT_BLOB?.length &&
+            d.hasFile &&
             sameId(d.VERIFICATION_STATUS_ID, verified) &&
             representativeDocumentAllowed(
               current,
@@ -2478,7 +2503,7 @@ export function fullApi(
             await records(db, "admissions.binding", String(a.APPLICATION_ID))
           ).filter((b) => allowedIds.has(String(b.examId))),
         ),
-        documents: docs.map(({ DOCUMENT_BLOB, ...d }) => d),
+        documents: docs,
       };
     }),
   );
@@ -3419,6 +3444,37 @@ export function fullApi(
       throw bad("Standard final APS must be a whole number from 0–42.");
     if (attesting && scoring && scoring.status !== "READY")
       throw bad("The configured scoring rules still require technical review.");
+    const requestedModes = b.confirmedStudyModeIds ?? [];
+    const studyModes = await db.list("STUDY_MODES");
+    if (
+      !Array.isArray(requestedModes) ||
+      requestedModes.length > 10 ||
+      new Set(requestedModes).size !== requestedModes.length ||
+      requestedModes.some(
+        (value) =>
+          !Number.isSafeInteger(value) ||
+          !studyModes.some((mode) => Number(mode.STUDY_MODE_ID) === value),
+      )
+    )
+      throw bad(
+        "Choose only existing study modes confirmed in the programme source.",
+      );
+    if (attesting && !requestedModes.length)
+      throw bad(
+        "Confirm at least one study mode for this programme before attesting.",
+      );
+    if (
+      b.deliveryCampusNote != null &&
+      (typeof b.deliveryCampusNote !== "string" ||
+        b.deliveryCampusNote.length > 200)
+    )
+      throw bad("Campus details must be text up to 200 characters.");
+    const confirmedStudyModes = studyModes
+      .filter((mode) => requestedModes.includes(Number(mode.STUDY_MODE_ID)))
+      .map((mode) => ({
+        id: Number(mode.STUDY_MODE_ID),
+        label: mode.STUDY_MODE_NAME,
+      }));
     const requiredDocumentIds = b.requiredDocumentIds ?? [];
     const types = await db.list("DOCUMENT_TYPES");
     if (
@@ -3490,6 +3546,11 @@ export function fullApi(
       scoring,
       subjectGroups,
       requiredDocumentIds: [...new Set(requiredDocumentIds)],
+      confirmedStudyModes,
+      deliveryCampusNote:
+        typeof b.deliveryCampusNote === "string" && b.deliveryCampusNote.trim()
+          ? b.deliveryCampusNote.trim()
+          : null,
       openingDate: b.openingDate,
       closingDate: b.closingDate,
       closingTime: b.closingTime,

@@ -263,6 +263,9 @@ test(
               source: "https://university.example/2028",
               openingDate: "2027-04-01",
               closingDate: "2027-09-30",
+              confirmedStudyModeIds: [
+                Number(academic.studyModes[0].STUDY_MODE_ID),
+              ],
             });
             assert.equal(reviewed.status, 200, await reviewed.clone().text());
             const attested = JSON.parse(

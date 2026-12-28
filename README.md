@@ -8,17 +8,17 @@ See the [implemented PostgreSQL ERD](docs/database/ERD.md), including security, 
 
 ## Public university discovery
 
-The guest directory at `/universities.html` includes 26 bundled university profiles and 260 programme planning references, with search, province filters and links to university sites. The public catalogue is generated solely from the bundled academic references; it does not access student records, draft staff policies or synthetic database records, and does not claim current 2028 offerings or eligibility.
+The guest directory at `/universities.html` includes 26 bundled university profiles and 260 programme planning references, with search, province filters and links to university sites. The public catalogue is generated solely from the bundled academic references; it does not access student records, draft staff policies or synthetic database records, and does not claim current 2028 offerings or eligibility. The current scoring engine is scoped to NSC school-leaver admissions; it does not establish advanced-diploma eligibility. Run `npm run audit:catalogue` to reproduce the bundled source inventory; see the [coverage report](docs/release/admissions-source-coverage.md).
 
 ## Admissions planning and school guidance
 
 The authenticated learner comparison workspace supports searching the catalogue and side-by-side comparison of two or three programmes against the same saved examination milestone, with a score gap, configured document checklist and source status. The comparison request reads the saved marks once, so all programmes use the same evidence. Selected programmes remain in the current browser tab and can be downloaded as a public-material study checklist without personal marks or verification status. Unsaved academic marks are limited to the current browser tab; sign-out warns before clearing them. It does not create a record or submit anything to an external portal.
 
-Imported prior-year requirements and projected dates are planning estimates. Reloading the bundled catalogue does not overwrite a current staff source or a manually edited pending draft. Staff can leave unpublished dates and scores unknown; source attestation requires actual opening/closing dates and a published minimum. The platform does not invent a closing time. Only an authorized staff member who has reviewed the actual 2028 source and dates may explicitly attest an offering for internal application processing. A staff attestation does not establish admission or external portal submission.
+Imported prior-year requirements and projected dates are planning estimates. Reloading the bundled catalogue does not overwrite a current staff source or a manually edited pending draft. Staff can leave unpublished dates and scores unknown; source attestation requires actual opening/closing dates, a published minimum and at least one programme-specific confirmed study mode. A delivery campus note is optional; a university campus directory alone never proves a programme is offered there. The platform does not invent a closing time. Only an authorized staff member who has reviewed the actual 2028 source and dates may explicitly attest an offering for internal application processing. A staff attestation does not establish admission or external portal submission.
 
 The teacher's learner directory includes an on-demand, school-scoped guidance summary. The latest recorded examination milestone takes precedence, even when incomplete or lower than trial results; marks are never mixed across examinations.
 
-University representatives cannot see a learner’s submitted application until career educator screening, and receive only relevant verified academic evidence for their own university and current workflow stage. The learner tracker clearly identifies internal decisions, not external university submissions.
+University representatives cannot see a learner’s submitted application until career educator screening, and receive only relevant verified academic evidence for their own university and current workflow stage. A document record without an attached file cannot satisfy mandatory evidence requirements; evidence summaries use metadata rather than loading private file bodies. The learner tracker clearly identifies internal decisions, not external university submissions.
 
 These features adapt the application-planning and teacher-guidance ideas in the separate [Varsity Path Finder project](https://github.com/kagiso1904/varsity-path-finder) (reviewed at commit `f524794cd9b07a7b584037299ce74d7a2f90dd31`) without connecting its Supabase project, accounts, database or files. The PostgreSQL ERD remains unchanged.
 
@@ -36,7 +36,7 @@ Set `TEST_DATABASE_URL` to a dedicated, empty PostgreSQL database whose name end
 
 ### Optional browser regression
 
-The browser smoke script uses an in-memory test database and a loopback-only server. It verifies guest discovery, learner comparison, responsive navigation, private drafts and school-scoped teacher guidance. It never uses a production database.
+The browser smoke script uses an in-memory test database and a loopback-only server. It verifies guest discovery, learner comparison, responsive navigation, private drafts, school-scoped teacher guidance, representative evidence boundaries, staff source review and confirmed-mode internal application creation. It never uses a production database.
 
 For a local test environment, install Playwright without adding it to the production dependency set, prepare its Chromium browser, then run `npm run test:browser`. Alternatively provide a local `BROWSER_TEST_CHROMIUM` executable and optional `PLAYWRIGHT_MODULE` path to a preinstalled Playwright module. `BROWSER_TEST_ARGS` may contain a JSON array of launch arguments for that local test browser.
 

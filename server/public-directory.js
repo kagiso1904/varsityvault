@@ -60,6 +60,10 @@ export function publicProgrammeReferences() {
           universityId: registerByName.get(entry.name)?.id || entry.host,
           qualification: row.qualification,
           sourceAcademicYear: row.config.sourceAcademicYear ?? null,
+          referenceBasis:
+            row.config.requirementsBasis === "existing_project_profile"
+              ? "project_configured"
+              : "earlier_source",
           source: officialSource(row.config.source, entry.host),
           // These are planning references, not a current offer or admission result.
           status: "planning_reference",

@@ -104,9 +104,11 @@ function createProgrammeCard(ref, u) {
   card.append(
     element(
       "span",
-      ref.sourceAcademicYear
-        ? "Planning reference · " + ref.sourceAcademicYear + " source"
-        : "Planning reference · source year not confirmed",
+      ref.referenceBasis === "project_configured"
+        ? "Planning reference · project-configured"
+        : ref.sourceAcademicYear
+          ? "Planning reference · " + ref.sourceAcademicYear + " source"
+          : "Planning reference · source year not confirmed",
       "directory-evidence",
     ),
   );
