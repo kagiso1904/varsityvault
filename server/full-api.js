@@ -1,3 +1,7 @@
+import {
+  publicDirectory,
+  publicProgrammeReferences,
+} from "./public-directory.js";
 import { installCrud } from "./crud.js";
 import { universityLocations } from "./university-locations.js";
 import { installRecordEntry } from "./record-entry.js";
@@ -148,15 +152,20 @@ async function results(db, learnerId, examId) {
   return attachSubjectsToResults(rows, subjects);
 }
 async function scopedLearner(db, u, learnerId) {
-  const learner = await one(db, "LEARNERS", { PERSON_ID: learnerId });
+  if (u.role === "teacher") {
+    if (!u.schoolId) throw bad("Your account has no assigned school.", 403);
+    const learner = (
+      await db.list("LEARNERS", { PERSON_ID: learnerId, SCHOOL_ID: u.schoolId })
+    )[0];
+    if (!learner) throw bad("Learner not found in your assigned school.", 404);
+    return learner;
+  }
   if (
-    (u.role === "learner" && !sameId(learner.PERSON_ID, u.recordId)) ||
-    (u.role === "teacher" &&
-      (!u.schoolId || !sameId(learner.SCHOOL_ID, u.schoolId))) ||
-    !["learner", "teacher", "admin"].includes(u.role)
+    (u.role === "learner" && !sameId(learnerId, u.recordId)) ||
+    !["learner", "admin"].includes(u.role)
   )
     throw bad("Learner is outside your access scope.", 403);
-  return learner;
+  return one(db, "LEARNERS", { PERSON_ID: learnerId });
 }
 async function scopeApp(db, u, applicationId) {
   const a = await one(db, "APPLICATIONS", { APPLICATION_ID: applicationId }),
@@ -741,43 +750,14 @@ export function fullApi(
       documentUploads,
     });
   });
-  router.get(
-    "/universities",
-    wrap(
-      async (db) => {
-        const universities = await db.list("UNIVERSITIES"),
-          provinces = await db.list("PROVINCES"),
-          cities = await db.list("CITIES"),
-          addresses = await db.list("UNIVERSITY_ADDRESSES");
-        return {
-          intake: 2028,
-          count: universities.length,
-          universities: universities.map((u) => {
-            const locations = universityLocations(
-              u,
-              addresses,
-              cities,
-              provinces,
-            );
-            const address = locations[0];
-            return {
-              name: u.UNIVERSITY_NAME,
-              cities: [
-                ...new Set(locations.map((a) => a.CITY_NAME).filter(Boolean)),
-              ],
-              city:
-                cities.find((c) => sameId(c.CITY_ID, address?.CITY_ID))
-                  ?.CITY_NAME ?? null,
-              province:
-                provinces.find((p) => sameId(p.PROVINCE_ID, u.PROVINCE_ID))
-                  ?.PROVINCE_NAME ?? null,
-            };
-          }),
-        };
-      },
-      { publicRoute: true },
-    ),
-  );
+  router.get("/universities", (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(publicDirectory());
+  });
+  router.get("/public-programmes", (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(publicProgrammeReferences());
+  });
   // Public registration only needs school names; do not resolve a stale session
   // or load university, subject, address and scoring catalogues before sign-in.
   router.get("/registration-schools", async (req, res, next) => {

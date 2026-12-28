@@ -1,5 +1,8 @@
 // A configured planning profile is not proof of an officially published intake.
-export function hasCurrentAdmissionSource(config = {}, closingDate = null) {
+export function hasCurrentAdmissionSource(
+  config = {},
+  closingDate = undefined,
+) {
   const close =
     closingDate instanceof Date
       ? Number.isNaN(closingDate.getTime())
@@ -16,11 +19,14 @@ export function hasCurrentAdmissionSource(config = {}, closingDate = null) {
     config.source.startsWith("https://") &&
     Number.isFinite(config.minScore) &&
     /^\d{4}-\d{2}-\d{2}$/.test(config.sourceClosingDate || "") &&
-    (closingDate == null || close === config.sourceClosingDate)
+    Number.isFinite(Date.parse(config.sourceClosingDate)) &&
+    new Date(config.sourceClosingDate).toISOString().slice(0, 10) ===
+      config.sourceClosingDate &&
+    (closingDate === undefined || close === config.sourceClosingDate)
   );
 }
 
-export function admissionEvidenceLabel(config = {}, closingDate = null) {
+export function admissionEvidenceLabel(config = {}, closingDate = undefined) {
   if (hasCurrentAdmissionSource(config, closingDate))
     return "2028 source reviewed by staff";
   if (

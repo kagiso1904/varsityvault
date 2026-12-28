@@ -114,6 +114,100 @@ test(
             await applications.clone().text(),
           );
           assert.ok((await applications.json()).applications.length);
+          if (role === "learner") {
+            const catalogue = await (
+              await get("/api/offerings", sessionCookie)
+            ).json();
+            const projected = catalogue.offerings
+              .filter(
+                (o) => o.config.calendarBasis === "configured_intake_window",
+              )
+              .slice(0, 2);
+            assert.equal(projected.length, 2);
+            const academic = await (
+              await get("/api/catalog", sessionCookie)
+            ).json();
+            const exam = academic.examTypes.find(
+              (e) => e.EXAM_TYPE_NAME === "Grade 11 Final",
+            );
+            const comparison = await get(
+              "/api/offerings/compare?" +
+                new URLSearchParams({
+                  examTypeId: String(exam.EXAM_TYPE_ID),
+                  offeringIds: projected.map((o) => o.UNI_QUAL_ID).join(","),
+                }),
+              sessionCookie,
+            );
+            assert.equal(
+              comparison.status,
+              200,
+              await comparison.clone().text(),
+            );
+            const results = await comparison.json();
+            assert.equal(results.comparisons.length, 2);
+            assert.ok(
+              results.comparisons.every(
+                (result) =>
+                  !result.eligible &&
+                  Array.isArray(result.missingDocuments) &&
+                  Array.isArray(result.unverifiedDocuments),
+              ),
+            );
+            assert.equal((await get("/api/public-programmes")).status, 200);
+            const blocked = await post(
+              "/api/applications",
+              {
+                offeringId: projected[0].UNI_QUAL_ID,
+                studyModeId: academic.studyModes[0].STUDY_MODE_ID,
+              },
+              { cookie: sessionCookie, "x-csrf-token": session.csrf },
+            );
+            assert.equal(blocked.status, 409);
+          }
+          if (role === "teacher") {
+            const learners = await (
+              await get("/api/teacher/learners", sessionCookie)
+            ).json();
+            assert.ok(learners.learners.length > 0);
+            const summary = await get(
+              "/api/teacher/learners/" +
+                learners.learners[0].PERSON_ID +
+                "/summary",
+              sessionCookie,
+            );
+            assert.equal(summary.status, 200, await summary.clone().text());
+            const body = await summary.json();
+            assert.ok(
+              body.results &&
+                typeof body.documentCount === "number" &&
+                typeof body.verifiedDocumentCount === "number",
+            );
+            assert.equal(
+              (await get("/api/teacher/learners/999999/summary", sessionCookie))
+                .status,
+              404,
+            );
+          }
+          if (role === "representative") {
+            const catalogue = await (
+              await get("/api/offerings", sessionCookie)
+            ).json();
+            assert.ok(
+              catalogue.offerings.every(
+                (o) =>
+                  String(o.UNIVERSITY_ID) === String(session.user.universityId),
+              ),
+            );
+          }
+          if (role === "admin") {
+            const state = await (
+              await get("/api/dashboard/summary", sessionCookie)
+            ).json();
+            assert.ok(
+              state.actionQueue.length > 0 &&
+                state.actionQueue.every((x) => x.status === "pending"),
+            );
+          }
           const forbidden = await post(
             "/api/auth/logout",
             {},

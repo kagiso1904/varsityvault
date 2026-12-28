@@ -9,7 +9,15 @@ import {
 } from "/shared/scoring/provenance.js";
 import { assessSubjects } from "/shared/scoring/subjects.js";
 import { reconcileResultDraftRows } from "/shared/scoring/results-draft.js";
+import {
+  readPrivateDraft,
+  writePrivateDraft,
+  clearPrivateDraft,
+  hasPrivateDrafts,
+  clearPrivateDrafts,
+} from "/shared/scoring/private-draft.js";
 import { isRequiredBeforeProvisional } from "/shared/review/documents.js";
+const pendingDraftExams = new Set();
 let user,
   csrf,
   catalog,
@@ -407,7 +415,16 @@ function shell() {
     "click",
     guard(async (e) => {
       e.preventDefault();
+      if (
+        user.role === "learner" &&
+        (pendingDraftExams.size || learnerHasPrivateDrafts()) &&
+        !window.confirm(
+          "You have unsaved academic marks in this browser. Signing out clears those drafts. Save your results first if you want to keep them. Sign out anyway?",
+        )
+      )
+        return;
       await request("/api/auth/logout", "POST", {});
+      if (user.role === "learner") clearOwnPrivateDrafts();
       location.assign("/");
     }),
   );
@@ -1072,25 +1089,62 @@ function rememberExam(examId) {
     localStorage.setItem(learnerExamKey(), String(examId));
   } catch {}
 }
-function learnerResultsDraftKey(examId) {
-  return "vv-results-draft-" + user.personId + "-" + examId;
-}
 function readLearnerResultsDraft(examId) {
   try {
-    const value = localStorage.getItem(learnerResultsDraftKey(examId));
-    return value === null ? null : JSON.parse(value);
+    return readPrivateDraft(
+      window.sessionStorage,
+      window.localStorage,
+      user.personId,
+      examId,
+    );
   } catch {
     return null;
   }
 }
 function writeLearnerResultsDraft(examId, rows) {
+  pendingDraftExams.add(String(examId));
   try {
-    localStorage.setItem(learnerResultsDraftKey(examId), JSON.stringify(rows));
-  } catch {}
+    return writePrivateDraft(
+      window.sessionStorage,
+      window.localStorage,
+      user.personId,
+      examId,
+      rows,
+    );
+  } catch {
+    return false;
+  }
 }
 function clearLearnerResultsDraft(examId) {
+  pendingDraftExams.delete(String(examId));
   try {
-    localStorage.removeItem(learnerResultsDraftKey(examId));
+    clearPrivateDraft(
+      window.sessionStorage,
+      window.localStorage,
+      user.personId,
+      examId,
+    );
+  } catch {}
+}
+function learnerHasPrivateDrafts() {
+  try {
+    return hasPrivateDrafts(
+      window.sessionStorage,
+      window.localStorage,
+      user.personId,
+    );
+  } catch {
+    return false;
+  }
+}
+function clearOwnPrivateDrafts() {
+  pendingDraftExams.clear();
+  try {
+    clearPrivateDrafts(
+      window.sessionStorage,
+      window.localStorage,
+      user.personId,
+    );
   } catch {}
 }
 function sameResultRows(first, second) {
@@ -1161,7 +1215,13 @@ async function resultsPage() {
     resultVersion = 0,
     loadSequence = 0;
   const persistDraft = (examId) => {
-    if (user.role === "learner") writeLearnerResultsDraft(examId, rows);
+    if (user.role !== "learner") return;
+    const savedInTab = writeLearnerResultsDraft(examId, rows);
+    const note = document.querySelector("#private-draft-status");
+    if (note)
+      note.textContent = savedInTab
+        ? "Unsaved changes are kept in this tab only. Save results before signing out or closing the tab."
+        : "Browser storage is unavailable. Save results before leaving this page.";
   };
   const renderLearner = (examId) => {
     const grid = document.querySelector("#result-grid");
@@ -1182,7 +1242,8 @@ async function resultsPage() {
                   max="100"
                   step="0.01"
                   data-mark="${index}"
-                  value="${row.PERCENTAGE ?? ""}"
+                  value="${esc(row.PERCENTAGE ?? "")}"
+                  aria-label="Percentage for ${esc(row.SUBJECT_NAME || row.SUBJECT_CODE || "subject")}"
                 />
               </td>
               <td>
@@ -1190,6 +1251,7 @@ async function resultsPage() {
                   type="button"
                   class="secondary compact"
                   data-remove="${index}"
+                  aria-label="Remove ${esc(row.SUBJECT_NAME || row.SUBJECT_CODE || "subject")}"
                 >
                   Remove
                 </button>
@@ -1199,6 +1261,10 @@ async function resultsPage() {
         ),
       ) +
       /* HTML */ `
+        <p class="muted" id="private-draft-status" role="status">
+          Your unsaved marks stay in this browser tab. Save results to keep them
+          on your account; signing out clears browser drafts.
+        </p>
         <div class="fields">
           <label>
             Add subject
@@ -1255,7 +1321,10 @@ async function resultsPage() {
     grid.querySelector("#request-verification").addEventListener(
       "click",
       guard(async () => {
-        if (readLearnerResultsDraft(examId))
+        if (
+          pendingDraftExams.has(String(examId)) ||
+          readLearnerResultsDraft(examId)
+        )
           throw new Error(
             "Save your latest marks before requesting verification.",
           );
@@ -1362,7 +1431,7 @@ async function resultsPage() {
           feedback(
             confirmed
               ? `${result.message} Saved ${saved.rows.length} subject result(s) for this milestone.`
-              : "The server did not confirm these marks. Your browser draft has been kept. Check the VS Code terminal for the database error, then retry.",
+              : "The server did not confirm these marks. Your browser draft has been kept. Please try saving again; contact your institution’s support team if the problem continues.",
           );
           syncPathwayWithResults(confirmed && saved.rows.length > 0);
           icons();
@@ -1700,6 +1769,9 @@ function qualificationInformation(o, demoOffering = false) {
     ${config.selectionNotes ? "<h3>Endorsement and additional selection</h3><p>" + esc(config.selectionNotes) + "</p>" : ""}
     ${config.requirementsBasis === "existing_project_profile" ? '<p class="muted">This entry minimum is configured in Varsity Vault. Consult the linked university programme information before making an external application.</p>' : ""}
     ${config.sourceEdition ? '<p class="muted">Requirement sources: ' + esc(config.sourceEdition) + ". Dates are either explicitly staff-reviewed or shown only as planning estimates above.</p>" : ""}
+    ${!hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) && (config.sourceOpeningDate || config.sourceClosingDate) ? '<p class="muted">Earlier source window: ' + esc(qualificationDate(config.sourceOpeningDate)) + " to " + esc(qualificationDate(config.sourceClosingDate)) + ". These are historical source dates, not the 2028 deadline.</p>" : ""}
+    ${hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) && config.attestedAt ? '<p class="muted">Staff source review recorded: ' + esc(formatDateTime(config.attestedAt)) + "</p>" : ""}
+
     <h3>How the admission score is calculated</h3>
     ${
       config.scoring
@@ -4947,8 +5019,8 @@ async function offeringAdmin() {
               "Qualification",
               "Programme category",
               "Minimum APS",
-              "Verification",
-              "Closing date",
+              "Source review",
+              "Closing / planning date",
               "Action",
             ],
             data.offerings.map(

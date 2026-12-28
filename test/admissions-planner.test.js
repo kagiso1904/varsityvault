@@ -76,6 +76,11 @@ test("projection can inform planning but never qualify; explicit current staff a
   assert.equal(result.eligible, false);
   assert.equal(result.planningOutcome, "meets_configured_minimum");
   assert.equal(assessSubjects(records(80), null, source).eligible, true);
+  assert.equal(hasCurrentAdmissionSource(source, null), false);
+  assert.equal(
+    hasCurrentAdmissionSource({ ...source, sourceClosingDate: "2027-02-31" }),
+    false,
+  );
   assert.equal(
     offeringAvailability(source, close, new Date("2027-05-01T12:00:00Z")),
     "Open",
@@ -251,6 +256,21 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
       VERIFICATION_STATUS_ID: 2,
     });
   }
+  const documentTypes = await db.list("DOCUMENT_TYPES");
+  for (const [label, blob, verification] of [
+    ["Grade 11 Final Report", null, 2],
+    ["Certified Copy of Identity Document", Buffer.from("synthetic file"), 1],
+    ["Final NSC Certificate", Buffer.from("synthetic file"), 2],
+  ]) {
+    const type = documentTypes.find((d) => d.DOCUMENT_TYPE_NAME === label);
+    await db.insert("DOCUMENTS", {
+      PERSON_ID: own.PERSON_ID,
+      DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
+      DOCUMENT_NAME: label,
+      DOCUMENT_BLOB: blob,
+      VERIFICATION_STATUS_ID: verification,
+    });
+  }
   const server = createFullApplication(db).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -266,8 +286,9 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   );
   assert.equal(
     (await get(path + other.PERSON_ID + "/summary", teacherCookie)).status,
-    403,
+    404,
   );
+  assert.equal((await get(path + "999999/summary", teacherCookie)).status, 404);
   const ownSummary = await get(
     path + own.PERSON_ID + "/summary",
     teacherCookie,
@@ -282,8 +303,8 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
       verified: true,
       score: 36,
     },
-    documentCount: 0,
-    verifiedDocumentCount: 0,
+    documentCount: 3,
+    verifiedDocumentCount: 1,
     applicationCount: 0,
   });
   const queue = await get("/api/dashboard/summary", adminCookie);
@@ -348,7 +369,13 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   assert.equal(compared.comparisons[1].total, 36);
   assert.equal(compared.comparisons[1].eligible, false);
   assert.equal(compared.comparisons[0].contributions, undefined);
-  assert.equal(compared.comparisons[0].missingDocuments.length, 2);
+  assert.deepEqual(compared.comparisons[0].missingDocuments, [
+    "Grade 11 Final Report",
+  ]);
+  assert.deepEqual(compared.comparisons[0].unverifiedDocuments, [
+    "Certified Copy of Identity Document",
+  ]);
+
   assert.equal(
     await db.count("APPLICATIONS"),
     0,
@@ -408,4 +435,132 @@ test("bundled catalogue reload preserves current staff-attested data", async (t)
     await db.list("security.Policies", { UNI_QUAL_ID: item.UNI_QUAL_ID })
   )[0];
   assert.deepEqual(JSON.parse(after.PAYLOAD), staffReviewed);
+});
+
+test("public catalogue uses only the 26 bundled university profiles and 260 programme references, not database records", async (t) => {
+  const db = new LocalStore(":memory:");
+  t.after(() => db.close());
+  await db.insert("UNIVERSITIES", {
+    UNIVERSITY_NAME: "Synthetic test school",
+    WEBSITE: "https://example.test",
+  });
+  const server = createFullApplication(db).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const get = (path) =>
+    fetch("http://127.0.0.1:" + server.address().port + path);
+  const response = await get("/api/universities");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=300");
+  const directory = await response.json();
+  assert.equal(directory.count, 26);
+  assert.ok(
+    directory.universities.some(
+      (u) => u.name === "Walter Sisulu University" && u.locations.length === 4,
+    ),
+  );
+  assert.ok(
+    directory.universities.every(
+      (u) =>
+        u.name !== "Synthetic test school" && u.website.startsWith("https://"),
+    ),
+  );
+  const programmes = await (await get("/api/public-programmes")).json();
+  assert.equal(programmes.count, 260);
+  assert.ok(
+    programmes.references.every(
+      (r) =>
+        r.status === "planning_reference" &&
+        !("minScore" in r) &&
+        !("eligible" in r) &&
+        !("closingDate" in r),
+    ),
+  );
+  assert.ok(
+    programmes.references.every((r) =>
+      directory.universities.some((u) => u.id === r.universityId),
+    ),
+  );
+  assert.equal((await get("/api/offerings")).status, 401);
+  assert.match(
+    await (await get("/universities.html")).text(),
+    /No account needed to\s+explore/,
+  );
+});
+
+test("unsaved academic marks are tab-only, minimal and scoped to the signed-in learner", async () => {
+  const {
+    resultDraftKey,
+    readPrivateDraft,
+    writePrivateDraft,
+    clearPrivateDrafts,
+    hasPrivateDrafts,
+  } = await import("../shared/scoring/private-draft.js");
+  const storage = () => {
+    const entries = new Map();
+    return {
+      get length() {
+        return entries.size;
+      },
+      key(i) {
+        return [...entries.keys()][i] ?? null;
+      },
+      getItem(key) {
+        return entries.get(key) ?? null;
+      },
+      setItem(key, value) {
+        entries.set(key, value);
+      },
+      removeItem(key) {
+        entries.delete(key);
+      },
+    };
+  };
+  const local = storage(),
+    tab = storage(),
+    exam = 1,
+    key = resultDraftKey(12, exam),
+    other = resultDraftKey(123, exam);
+  const rows = [
+    {
+      SUBJECT_ID: 1,
+      SUBJECT_NAME: "Mathematics",
+      SUBJECT_CODE: "MATH",
+      SUBJECT_CATEGORY: "MATHEMATICS",
+      PERCENTAGE: 78,
+      LEARNER_ID: 12,
+      VERIFIED_BY_TEACHER_ID: 44,
+    },
+  ];
+  local.setItem(key, JSON.stringify(rows));
+  local.setItem(other, JSON.stringify(rows));
+  assert.equal(readPrivateDraft(tab, local, 12, exam)[0].PERCENTAGE, 78);
+  const blocked = {
+    setItem() {
+      throw Error("quota");
+    },
+  };
+  assert.equal(writePrivateDraft(blocked, local, 12, exam, rows), false);
+  assert.ok(
+    local.getItem(key),
+    "old draft must survive failed session transfer",
+  );
+  assert.equal(writePrivateDraft(tab, local, 12, exam, rows), true);
+  assert.equal(local.getItem(key), null);
+  assert.equal(readPrivateDraft(tab, local, 12, exam)[0].PERCENTAGE, 78);
+  assert.equal(
+    "LEARNER_ID" in readPrivateDraft(tab, local, 12, exam)[0],
+    false,
+  );
+  assert.equal(
+    "VERIFIED_BY_TEACHER_ID" in readPrivateDraft(tab, local, 12, exam)[0],
+    false,
+  );
+  assert.equal(hasPrivateDrafts(tab, local, 12), true);
+  clearPrivateDrafts(tab, local, 12);
+  assert.equal(hasPrivateDrafts(tab, local, 12), false);
+  assert.ok(
+    local.getItem(other),
+    "other learners' drafts must remain untouched",
+  );
 });

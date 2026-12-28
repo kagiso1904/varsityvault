@@ -19,7 +19,8 @@
     "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1",
     "start:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-windows.ps1",
     "data:seed": "node --env-file-if-exists=.env scripts/data.js",
-    "admissions:load": "node --env-file-if-exists=.env scripts/load-admissions.js"
+    "admissions:load": "node --env-file-if-exists=.env scripts/load-admissions.js",
+    "test:browser": "node scripts/verify-browser.mjs"
   },
   "dependencies": {
     "express": "5.3.0",

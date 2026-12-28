@@ -6,9 +6,13 @@ Varsity Vault helps learners and career educators explore university admissions 
 
 See the [implemented PostgreSQL ERD](docs/database/ERD.md), including security, migrations and the preserved historical design.
 
+## Public university discovery
+
+The guest directory at `/universities.html` includes 26 bundled university profiles and 260 programme planning references, with search, province filters and links to university sites. The public catalogue is generated solely from the bundled academic references; it does not access student records, draft staff policies or synthetic database records, and does not claim current 2028 offerings or eligibility.
+
 ## Admissions planning and school guidance
 
-The authenticated learner comparison workspace supports searching the catalogue and side-by-side comparison of two or three programmes against the same saved examination milestone, with a score gap, configured document checklist and source status. The comparison request reads the saved marks once, so all programmes use the same evidence. It does not create a record or submit anything to an external portal.
+The authenticated learner comparison workspace supports searching the catalogue and side-by-side comparison of two or three programmes against the same saved examination milestone, with a score gap, configured document checklist and source status. The comparison request reads the saved marks once, so all programmes use the same evidence. Unsaved academic marks are limited to the current browser tab; sign-out warns before clearing them. It does not create a record or submit anything to an external portal.
 
 Imported prior-year requirements and projected dates are planning estimates. Reloading the bundled catalogue does not overwrite a staff-reviewed current source. Only an authorized staff member who has reviewed the actual 2028 source and dates may explicitly attest an offering for internal application processing. A staff attestation does not establish admission or external portal submission.
 
@@ -27,6 +31,12 @@ Use `APP_MODE=local` for the existing loopback-only SQLite development mode. To 
 ## Run integration tests
 
 Set `TEST_DATABASE_URL` to a dedicated, empty PostgreSQL database whose name ends in `_test`, then run `npm test`. The suite initializes the schema and writes synthetic records to that database.
+
+### Optional browser regression
+
+The browser smoke script uses an in-memory test database and a loopback-only server. It verifies guest discovery, learner comparison, responsive navigation, private drafts and school-scoped teacher guidance. It never uses a production database.
+
+For a local test environment, install Playwright without adding it to the production dependency set, prepare its Chromium browser, then run `npm run test:browser`. Alternatively provide a local `BROWSER_TEST_CHROMIUM` executable and optional `PLAYWRIGHT_MODULE` path to a preinstalled Playwright module. `BROWSER_TEST_ARGS` may contain a JSON array of launch arguments for that local test browser.
 
 ## Render
 

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en-ZA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore 26 South African university profiles, campus locations and clearly marked programme planning references. Sign in for personalised comparisons."
+    />
+    <title>Discover universities | Varsity Vault</title>
+    <link
+      rel="preload"
+      href="/assets/fonts/inter-latin-variable.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/assets/css/app.css" />
+    <link rel="stylesheet" href="/assets/css/wsu-theme.css?v=2.0.0" />
+    <link rel="stylesheet" href="/assets/css/landing.css?v=2.0.0" />
+    <link rel="stylesheet" href="/assets/css/public-directory.css" />
+    <script src="/assets/icons/lucide.min.js" defer></script>
+    <script type="module" src="/assets/js/public-directory.js"></script>
+  </head>
+  <body class="landing-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="landing-header">
+      <a class="landing-brand" href="/" aria-label="Varsity Vault home">
+        <img src="/assets/images/varsity-vault-mark.svg" alt="" /><span
+          >Varsity Vault</span
+        >
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/universities.html" aria-current="page"
+          >Discover universities</a
+        >
+        <a href="/help.html">Help</a>
+      </nav>
+      <div class="landing-header-actions">
+        <a class="landing-header-cta" href="/login.html">Sign in</a>
+      </div>
+    </header>
+    <main id="main" class="directory-main">
+      <section class="directory-hero">
+        <div class="directory-intro">
+          <span class="landing-kicker">SOUTH AFRICAN HIGHER EDUCATION</span>
+          <h1>Find your next chapter.</h1>
+          <p>
+            Browse university profiles, explore programme planning references
+            and follow official university websites. No account needed to
+            explore.
+          </p>
+          <p class="directory-source-note">
+            For the 2028 intake, programme references are for planning only and
+            are not a complete university catalogue. They do not confirm that a
+            qualification is offered, its eligibility rules, dates or
+            application status.
+          </p>
+        </div>
+        <div class="directory-overview">
+          <span>Explore the directory</span>
+          <strong id="directory-total">26</strong>
+          <span>South African universities</span>
+          <small
+            >One starting point. Always verify the current information with your
+            institution.</small
+          >
+        </div>
+      </section>
+      <section
+        class="directory-panel"
+        aria-label="Filter universities and programmes"
+      >
+        <fieldset class="directory-mode">
+          <legend class="sr-only">What would you like to explore?</legend>
+          <label
+            ><input
+              type="radio"
+              name="directory-mode"
+              value="universities"
+              checked
+            />
+            University profiles</label
+          >
+          <label
+            ><input type="radio" name="directory-mode" value="programmes" />
+            Programme references</label
+          >
+        </fieldset>
+        <div class="directory-filters">
+          <label
+            >Search
+            <input
+              type="search"
+              id="directory-query"
+              placeholder="University, city or programme"
+              autocomplete="off"
+          /></label>
+          <label
+            >Province
+            <select id="directory-province">
+              <option value="">All provinces</option>
+            </select></label
+          >
+          <label id="directory-university-label" hidden
+            >University
+            <select id="directory-university">
+              <option value="">All universities</option>
+            </select></label
+          >
+          <button type="button" class="secondary" id="directory-clear">
+            Clear filters
+          </button>
+        </div>
+        <p class="directory-filter-note">
+          Province filters use known university locations, not the delivery
+          campus of every programme.
+        </p>
+      </section>
+      <p id="directory-status" role="status" class="directory-status">
+        Loading university profiles…
+      </p>
+      <section
+        id="directory-cards"
+        class="directory-cards"
+        aria-label="Search results"
+      ></section>
+      <div class="directory-more">
+        <button type="button" id="directory-more" hidden>
+          Show more results</button
+        ><button type="button" id="directory-retry" class="secondary" hidden>
+          Retry loading directory
+        </button>
+      </div>
+      <section class="directory-signin">
+        <div>
+          <h2>Plan with your own results.</h2>
+          <p>
+            Sign in with the account provided by your institution to compare
+            qualifications using your saved marks, prepare documents and track
+            internal applications.
+          </p>
+        </div>
+        <a class="landing-primary" href="/login.html"
+          >Sign in to your workspace
+          <i data-lucide="arrow-right" aria-hidden="true"></i
+        ></a>
+      </section>
+      <noscript
+        ><p>
+          Enable JavaScript to browse the directory. You can still sign in or
+          use the help centre.
+        </p></noscript
+      >
+    </main>
+    <footer class="landing-footer">
+      <div class="landing-footer-top">
+        <a class="landing-brand" href="/"
+          ><img src="/assets/images/varsity-vault-mark.svg" alt="" /><span
+            >Varsity Vault</span
+          ></a
+        >
+        <p>
+          Independent higher education planning. Follow your university's
+          official application process.
+        </p>
+        <nav aria-label="Footer links">
+          <a href="/">Home</a><a href="/help.html">Help centre</a
+          ><a href="/login.html">Sign in</a>
+        </nav>
+      </div>
+      <div class="landing-footer-bottom">
+        <span>© 2026 Varsity Vault</span
+        ><span>Public university reference directory</span>
+      </div>
+    </footer>
+  </body>
+</html>
