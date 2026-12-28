@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { records } from "../server/admission-versions.js";
 import { once } from "node:events";
 import test from "node:test";
 import { createFullApplication } from "../server/app.js";
@@ -100,6 +101,187 @@ test(
       },
     );
 
+    await t.test(
+      "read-only PostgreSQL snapshots permit independent writers and reject accidental writes",
+      async (sub) => {
+        const settings = await store.read(async (db) => ({
+          readOnly: (await db.query("SHOW transaction_read_only")).rows[0]
+            .transaction_read_only,
+          isolation: (await db.query("SHOW transaction_isolation")).rows[0]
+            .transaction_isolation,
+        }));
+        assert.equal(settings.readOnly, "on");
+        assert.equal(settings.isolation, "repeatable read");
+        const key = randomUUID(),
+          event = "isolated.snapshot-test";
+        await assert.rejects(
+          store.read((db) =>
+            db.insert("security.Audit", {
+              AUDIT_ID: key,
+              PERSON_ID: null,
+              EVENT: event,
+              DETAIL: "{}",
+              CREATED_AT: new Date().toISOString(),
+            }),
+          ),
+          { code: "25006" },
+        );
+        let ready, release;
+        const began = new Promise((resolve) => {
+          ready = resolve;
+        });
+        const gate = new Promise((resolve) => {
+          release = resolve;
+        });
+        const first = store.read(async (db) => {
+          assert.equal(await db.count("security.Audit", { EVENT: event }), 0);
+          ready();
+          await gate;
+          assert.equal(
+            await db.count("security.Audit", { EVENT: event }),
+            0,
+            "the reader's snapshot must not see a later committed writer",
+          );
+        });
+        await began;
+        try {
+          const writer = store.tx((db) =>
+            db.insert("security.Audit", {
+              AUDIT_ID: key,
+              PERSON_ID: null,
+              EVENT: event,
+              DETAIL: "{}",
+              CREATED_AT: new Date().toISOString(),
+            }),
+          );
+          await Promise.race([
+            writer,
+            new Promise((_, reject) =>
+              setTimeout(
+                () =>
+                  reject(new Error("read-only snapshot blocked its writer")),
+                2000,
+              ),
+            ),
+          ]);
+          // Another reader may complete while the first reader is still held.
+          const count = await store.read((db) =>
+            db.count("security.Audit", { EVENT: event }),
+          );
+          assert.equal(count, 1);
+        } finally {
+          release();
+          await first;
+        }
+        await store.remove("security.Audit", { AUDIT_ID: key });
+        const benchmark = async (mode) => {
+          const start = performance.now();
+          await Promise.all(
+            Array.from({ length: 16 }, () =>
+              store[mode]((db) => db.query("SELECT pg_sleep(0.02)")),
+            ),
+          );
+          return Math.round(performance.now() - start);
+        };
+        const serialized = await benchmark("tx"),
+          parallel = await benchmark("read");
+        sub.diagnostic(
+          "Local synthetic 16 x 20ms SQL wait: serialized " +
+            serialized +
+            "ms, read-only " +
+            parallel +
+            "ms (4-connection pool; not production throughput)",
+        );
+      },
+    );
+    await t.test(
+      "PostgreSQL evidence history reads exact current and migrated legacy keys only",
+      async () => {
+        const ids = {
+          map: randomUUID(),
+          legacy: randomUUID(),
+          current: randomUUID(),
+          oldCollision: randomUUID(),
+          currentCollision: randomUUID(),
+          unrelated: randomUUID(),
+        };
+        const insert = (id, event, detail) =>
+          store.insert("security.Audit", {
+            AUDIT_ID: id,
+            PERSON_ID: null,
+            EVENT: event,
+            DETAIL: JSON.stringify(detail),
+            CREATED_AT: new Date().toISOString(),
+          });
+        try {
+          await insert(ids.map, "schema.person-keys", {
+            legacyAuditIds: [
+              { auditId: ids.legacy },
+              { auditId: ids.oldCollision },
+            ],
+            learners: [
+              { oldId: 9001, personId: 9901 },
+              { oldId: 9901, personId: 9902 },
+            ],
+            teachers: [],
+          });
+          await insert(ids.legacy, "admissions.results", {
+            key: "9001:1",
+            version: 1,
+            learnerId: 9001,
+            rows: [{ LEARNER_ID: 9001, PERCENTAGE: 60 }],
+          });
+          await insert(ids.current, "admissions.results", {
+            key: "9901:1",
+            version: 2,
+            learnerId: 9901,
+            rows: [{ LEARNER_ID: 9901, PERCENTAGE: 70 }],
+          });
+          await insert(ids.oldCollision, "admissions.results", {
+            key: "9901:1",
+            version: 91,
+            learnerId: 9901,
+            rows: [{ PERCENTAGE: 12 }],
+          });
+          await insert(ids.currentCollision, "admissions.results", {
+            key: "9001:1",
+            version: 92,
+            learnerId: 9001,
+            rows: [{ PERCENTAGE: 13 }],
+          });
+          await insert(ids.unrelated, "admissions.results", {
+            key: "9903:1",
+            version: 99,
+            learnerId: 9903,
+            rows: [{ PERCENTAGE: 14 }],
+          });
+          const filtered = await store.auditRecordsByKey(
+            "admissions.results",
+            "9901:1",
+            {
+              legacyKeys: ["9001:1"],
+              legacyIds: [ids.legacy, ids.oldCollision],
+            },
+          );
+          assert.deepEqual(
+            filtered.map((row) => row.AUDIT_ID).sort(),
+            [ids.current, ids.legacy].sort(),
+          );
+          const history = await store.read((db) =>
+            records(db, "admissions.results", "9901:1"),
+          );
+          assert.deepEqual(
+            history.map((row) => row.version),
+            [1, 2],
+          );
+          assert.equal(history[0].learnerId, 9901);
+          assert.equal(history[0].rows[0].LEARNER_ID, 9901);
+        } finally {
+          for (const id of Object.values(ids))
+            await store.remove("security.Audit", { AUDIT_ID: id });
+        }
+      },
+    );
     const password = randomBytes(20).toString("hex");
     const fixture = await seedSampleData(store, { password });
     for (const role of ["learner", "teacher", "representative", "admin"]) {
@@ -125,6 +307,34 @@ test(
           const sessionCookie = cookie.split(";")[0];
           const session = await (await get("/api/me", sessionCookie)).json();
           assert.equal(session.user.role, role);
+          for (const path of [
+            "/api/me/profile",
+            "/api/catalog",
+            "/api/prospectuses",
+          ]) {
+            const response = await get(path, sessionCookie);
+            assert.equal(
+              response.status,
+              200,
+              path + " " + (await response.clone().text()),
+            );
+          }
+          if (["admin", "representative"].includes(role)) {
+            const policies = await get("/api/scoring-policies", sessionCookie);
+            assert.equal(policies.status, 200, await policies.clone().text());
+          }
+          if (role === "admin")
+            for (const path of [
+              "/api/admin/unlinked",
+              "/api/admin/directories/schools",
+            ]) {
+              const response = await get(path, sessionCookie);
+              assert.equal(
+                response.status,
+                200,
+                path + " " + (await response.clone().text()),
+              );
+            }
           const dashboard = await get("/api/dashboard/summary", sessionCookie);
           assert.equal(dashboard.status, 200, await dashboard.clone().text());
           const applications = await get("/api/applications", sessionCookie);
@@ -135,6 +345,45 @@ test(
           );
           assert.ok((await applications.json()).applications.length);
           if (role === "learner") {
+            const personAccess = await store.personAccess(
+                session.user.personId,
+              ),
+              accountAccess = await store.accountAccess(session.user.personId);
+            assert.equal("SA_ID_NUMBER" in personAccess, false);
+            assert.equal("PHONE_NUMBER" in personAccess, false);
+            assert.equal("PASSWORD_HASH" in accountAccess, false);
+            const originalRead = store.read;
+            const catalogueBatch = async () => {
+              const start = performance.now();
+              const responses = await Promise.all(
+                Array.from({ length: 16 }, () =>
+                  get("/api/catalog", sessionCookie),
+                ),
+              );
+              await Promise.all(
+                responses.map(async (response) => {
+                  assert.equal(response.status, 200);
+                  await response.json();
+                }),
+              );
+              return Math.round(performance.now() - start);
+            };
+            let serializedCatalogue, parallelCatalogue;
+            try {
+              store.read = store.tx;
+              serializedCatalogue = await catalogueBatch();
+              store.read = originalRead;
+              parallelCatalogue = await catalogueBatch();
+            } finally {
+              store.read = originalRead;
+            }
+            t.diagnostic(
+              "Local synthetic authenticated 16 catalogue requests: serialized " +
+                serializedCatalogue +
+                "ms, read-only " +
+                parallelCatalogue +
+                "ms (same fixture; not a production benchmark)",
+            );
             const catalogue = await (
               await get("/api/offerings", sessionCookie)
             ).json();
@@ -150,6 +399,22 @@ test(
             const exam = academic.examTypes.find(
               (e) => e.EXAM_TYPE_NAME === "Grade 11 Final",
             );
+            for (const path of [
+              "/api/results/summary",
+              "/api/results/versions?examTypeId=" + exam.EXAM_TYPE_ID,
+              "/api/documents",
+              "/api/offerings/" +
+                projected[0].UNI_QUAL_ID +
+                "/requirements?examTypeId=" +
+                exam.EXAM_TYPE_ID,
+            ]) {
+              const response = await get(path, sessionCookie);
+              assert.equal(
+                response.status,
+                200,
+                path + " " + (await response.clone().text()),
+              );
+            }
             const comparison = await get(
               "/api/offerings/compare?" +
                 new URLSearchParams({

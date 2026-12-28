@@ -746,7 +746,7 @@ export function fullApi(
       })
     ).length > 0;
   const wrap =
-    (fn, { publicRoute = false, minimumDuration = 0 } = {}) =>
+    (fn, { publicRoute = false, minimumDuration = 0, readOnly = false } = {}) =>
     async (req, res, next) => {
       const started = Date.now();
       try {
@@ -758,7 +758,11 @@ export function fullApi(
         )
           throw bad("Submit a JSON object with the required fields.");
         let afterCommit = null;
-        const output = await store.tx(async (db) => {
+        const transaction =
+          readOnly && ["GET", "HEAD"].includes(req.method)
+            ? store.read.bind(store)
+            : store.tx.bind(store);
+        const output = await transaction(async (db) => {
           let u = null,
             session = null;
           const secret = readToken(req);
@@ -767,11 +771,7 @@ export function fullApi(
               await db.list("security.Sessions", { TOKEN_HASH: digest(secret) })
             )[0];
             if (session && session.EXPIRES > now()) {
-              const account = (
-                await db.list("security.Accounts", {
-                  PERSON_ID: session.PERSON_ID,
-                })
-              )[0];
+              const account = await db.accountAccess(session.PERSON_ID);
               if (account && !account.DISABLED)
                 u = await userContext(db, session.PERSON_ID);
             }
@@ -827,6 +827,9 @@ export function fullApi(
         next(error);
       }
     };
+  // Only deliberately audited pure routes use this helper. GET /me,
+  // /results and document downloads still need transactional writes.
+  const readWrap = (fn) => wrap(fn, { readOnly: true });
   const beforeRawUpload =
     (...roles) =>
     async (req, res, next) => {
@@ -836,7 +839,7 @@ export function fullApi(
           throw bad("Cross-site request refused.", 403);
         const secret = readToken(req);
         if (!secret) throw bad("Please sign in.", 401);
-        await store.tx(async (db) => {
+        await store.read(async (db) => {
           const session = (
             await db.list("security.Sessions", { TOKEN_HASH: digest(secret) })
           )[0];
@@ -897,7 +900,7 @@ export function fullApi(
   // or load university, subject, address and scoring catalogues before sign-in.
   router.get("/registration-schools", async (req, res, next) => {
     try {
-      const schools = await store.tx(async (db) =>
+      const schools = await store.read(async (db) =>
         (await db.list("SCHOOLS"))
           .filter((school) => school.EMIS_NUMBER !== "LOCAL-ONLY")
           .map(({ SCHOOL_ID, SCHOOL_NAME }) => ({ SCHOOL_ID, SCHOOL_NAME })),
@@ -909,7 +912,7 @@ export function fullApi(
   });
   router.get(
     "/catalog",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       const allSchools =
           u.role === "admin"
             ? await db.list("SCHOOLS")
@@ -1724,11 +1727,10 @@ export function fullApi(
   );
   router.get(
     "/me/profile",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       const person = await one(db, "PERSONS", { PERSON_ID: u.personId });
-      const account = await one(db, "security.Accounts", {
-        PERSON_ID: u.personId,
-      });
+      const account = await db.accountAccess(u.personId);
+      if (!account) throw bad("Please sign in.", 401);
       const { SA_ID_NUMBER: saIdNumber, ...safePerson } = person;
       const learnerOwnsId =
         u.role === "learner" &&
@@ -1782,7 +1784,7 @@ export function fullApi(
   );
   router.get(
     "/results/summary",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       role(u, "learner");
       return { examTypeIds: await db.resultMilestones(u.recordId) };
     }),
@@ -1921,7 +1923,7 @@ export function fullApi(
   );
   router.get(
     "/results/versions",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "learner", "teacher", "admin");
       const learnerId =
         u.role === "learner" ? u.recordId : id(req.query.learnerId);
@@ -2030,10 +2032,14 @@ export function fullApi(
   );
   router.get(
     "/scoring-policies",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       role(u, "admin", "representative");
+      if (u.role === "representative" && !u.universityId)
+        throw bad("Your account has no assigned university.", 403);
       const all = (
-        await db.list("security.Audit", { EVENT: "admissions.policy" })
+        await db.scoringPolicyRecords(
+          u.role === "representative" ? u.universityId : null,
+        )
       ).map((r) => JSON.parse(r.DETAIL));
       const latest = new Map();
       for (const p of all)
@@ -2084,7 +2090,7 @@ export function fullApi(
   );
   router.get(
     "/offerings",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       if (u.role === "representative" && !u.universityId)
         throw bad("Your account has no assigned university.", 403);
       const offerings = await listingOfferings(
@@ -2100,7 +2106,7 @@ export function fullApi(
   );
   router.get(
     "/offerings/compare",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "learner");
       // Bound the work and use the authenticated learner's single saved result snapshot.
       if (
@@ -2164,14 +2170,14 @@ export function fullApi(
   );
   router.get(
     "/offerings/:id/requirements",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "learner");
       return assessment(db, u, id(req.params.id), id(req.query.examTypeId));
     }),
   );
   router.get(
     "/documents",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       let personId = u.personId;
       if (req.query.learnerId) {
         const l = await scopedLearner(db, u, id(req.query.learnerId));
@@ -2328,7 +2334,7 @@ export function fullApi(
   );
   router.get(
     "/applications",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       const applications = [];
       for (const row of await db.allApplications(u)) {
         const application = dashboardApplication(row);
@@ -2345,7 +2351,7 @@ export function fullApi(
   );
   router.get(
     "/dashboard/summary",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       const summary = {
         applications: [],
         applicationCount: 0,
@@ -2536,7 +2542,7 @@ export function fullApi(
   );
   router.get(
     "/applications/:id/timeline",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       const a = await scopeApp(db, u, id(req.params.id)),
         actions = await db.list("ACTIONS");
       let bindings = await records(
@@ -2573,7 +2579,7 @@ export function fullApi(
   );
   router.get(
     "/applications/:id/evidence",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "representative", "teacher", "admin");
       const a = await scopeApp(db, u, id(req.params.id));
       const learner = await one(db, "LEARNERS", { PERSON_ID: a.LEARNER_ID });
@@ -2633,7 +2639,7 @@ export function fullApi(
   );
   router.get(
     "/teacher/learners",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       role(u, "teacher");
       const out = [];
       if (!u.schoolId) throw bad("Your account has no assigned school.", 403);
@@ -2650,7 +2656,7 @@ export function fullApi(
   );
   router.get(
     "/teacher/learners/:id/summary",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "teacher");
       const learner = await scopedLearner(db, u, id(req.params.id));
       const exams = [];
@@ -2770,7 +2776,7 @@ export function fullApi(
   );
   router.get(
     "/applications/:id/review",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "representative", "teacher");
       const a = await scopeApp(db, u, id(req.params.id));
       const current = (
@@ -3009,7 +3015,7 @@ export function fullApi(
   );
   router.get(
     "/admin/unlinked",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       role(u, "admin");
       const linked = await db.accountDirectory(),
         people = [];
@@ -3145,7 +3151,7 @@ export function fullApi(
   );
   router.get(
     "/admin/accounts",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       role(u, "admin");
       const out = [],
         people = await db.list("PERSONS");
@@ -3394,7 +3400,7 @@ export function fullApi(
   );
   router.get(
     "/admin/audit",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       role(u, "admin");
       const allowed = new Set([
         "role",
@@ -3825,7 +3831,7 @@ export function fullApi(
   };
   router.get(
     "/admin/directories/:type",
-    wrap(async (db, u, req) => {
+    readWrap(async (db, u, req) => {
       role(u, "admin");
       const t = directoryTables[req.params.type];
       if (!t) throw bad("Unknown directory.");
@@ -4029,7 +4035,7 @@ export function fullApi(
   router.patch("/admin/directories/:type/:id", saveDirectory);
   router.get(
     "/prospectuses",
-    wrap(async (db, u) => {
+    readWrap(async (db, u) => {
       if (u.role === "representative" && !u.universityId)
         throw bad("Your account has no assigned university.", 403);
       return {
@@ -4065,7 +4071,7 @@ export function fullApi(
   );
   router.get(
     "/prospectuses/:id/download",
-    wrap(async (db, u, req, res) => {
+    readWrap(async (db, u, req, res) => {
       if (u.role === "representative" && !u.universityId)
         throw bad("Your account has no assigned university.", 403);
       const prospectusId = id(req.params.id);

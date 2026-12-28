@@ -46,28 +46,18 @@ export async function audit(db, personId, event, detail) {
   });
 }
 export async function userContext(db, id) {
-  const p = (await db.list("PERSONS", { PERSON_ID: id }))[0];
+  const p = await db.personAccess(id);
   if (!p) return null;
-  const roles = [];
-  for (const [table, key, role] of [
-    ["LEARNERS", "PERSON_ID", "learner"],
-    ["TEACHERS", "PERSON_ID", "teacher"],
-    ["UNIVERSITY_REPS", "PERSON_ID", "representative"],
-    ["ITADMINS", "PERSON_ID", "admin"],
-  ]) {
-    const rows = (await db.list(table, { PERSON_ID: id })).filter((row) =>
-      sameId(row.PERSON_ID, id),
-    );
-    if (rows.length > 1) return null;
-    const row = rows[0];
-    if (row)
-      roles.push({
-        role,
-        recordId: row[key],
-        schoolId: row.SCHOOL_ID,
-        universityId: row.UNIVERSITY_ID,
-      });
-  }
+  const rows = await db.roleAccess(id);
+  const roles = rows
+    .filter((row) => sameId(row.recordId, id))
+    .map((row) => ({
+      role: row.role,
+      recordId: row.recordId,
+      ...(row.role === "representative"
+        ? { universityId: row.universityId }
+        : { schoolId: row.schoolId }),
+    }));
   if (roles.length !== 1) return null;
   const expectedType = {
     learner: "L",

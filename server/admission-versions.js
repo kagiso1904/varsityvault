@@ -4,12 +4,10 @@ const conflict = (message) => {
   throw Object.assign(new Error(message), { status: 409 });
 };
 export async function records(db, event, key) {
-  const mapRows = await db.list("security.Audit", {
-    EVENT: "schema.person-keys",
-  });
-  const migration = mapRows.length ? JSON.parse(mapRows.at(-1).DETAIL) : null;
+  const mapRow = await db.latestAuditEvent("schema.person-keys");
+  const migration = mapRow ? JSON.parse(mapRow.DETAIL) : null;
   const legacy = new Set(
-    (migration?.legacyAuditIds || []).map((r) => r.auditId),
+    (migration?.legacyAuditIds || []).map((r) => String(r.auditId)),
   );
   const learnerIds = new Map(
     (migration?.learners || []).map((r) => [String(r.oldId), r.personId]),
@@ -17,10 +15,24 @@ export async function records(db, event, key) {
   const teacherIds = new Map(
     (migration?.teachers || []).map((r) => [String(r.oldId), r.personId]),
   );
-  return (await db.list("security.Audit", { EVENT: event }))
+  // Query the current record key and only the old-key aliases that map to
+  // this specific learner. Never read every learner's result payload to find it.
+  let legacyKeys = null;
+  if (["admissions.results", "admissions.verification"].includes(event)) {
+    const [personId, ...tail] = String(key).split(":");
+    legacyKeys = [...learnerIds]
+      .filter(([, newId]) => String(newId) === personId)
+      .map(([oldId]) => [oldId, ...tail].join(":"));
+  }
+  return (
+    await db.auditRecordsByKey(event, key, {
+      legacyKeys,
+      legacyIds: [...legacy],
+    })
+  )
     .map((r) => {
       const value = { ...JSON.parse(r.DETAIL), recordedAt: r.CREATED_AT };
-      if (legacy.has(r.AUDIT_ID)) {
+      if (legacy.has(String(r.AUDIT_ID))) {
         if (["admissions.results", "admissions.verification"].includes(event)) {
           const [oldId, ...tail] = String(value.key).split(":");
           if (!learnerIds.has(oldId)) return null;

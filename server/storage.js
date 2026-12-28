@@ -158,6 +158,11 @@ const auditLimit = (value) =>
 const safeLimit = (value) =>
   Math.max(1, Math.min(20, Math.trunc(Number(value) || 8)));
 class Store {
+  // SQLite's existing serialized transaction stays the local development
+  // fallback. PostgreSQL overrides this with a genuine read-only snapshot.
+  read(fn) {
+    return this.tx(fn);
+  }
   async createPerson(data, { type, schoolId = null, universityId = null }) {
     const roles = {
       L: "LEARNERS",
@@ -253,6 +258,37 @@ export class LocalStore extends Store {
       .all(normalized)
       .map(cloneRow);
   }
+  async accountAccess(personId) {
+    const rows = this.db
+      .prepare(
+        `SELECT ACCOUNT_ID,PERSON_ID,USERNAME,DISABLED FROM ${this.name("security.Accounts")} WHERE PERSON_ID=? LIMIT 2`,
+      )
+      .all(personId);
+    return rows.length === 1 ? cloneRow(rows[0]) : null;
+  }
+  async personAccess(personId) {
+    const row = this.db
+      .prepare(
+        `SELECT PERSON_ID,FIRST_NAME,LAST_NAME,EMAIL,USERNAME,PERSON_TYPE FROM ${this.name("PERSONS")} WHERE PERSON_ID=?`,
+      )
+      .get(personId);
+    return row ? cloneRow(row) : null;
+  }
+  async roleAccess(personId) {
+    const queries = [
+      ["learner", "LEARNERS", "SCHOOL_ID", null],
+      ["teacher", "TEACHERS", "SCHOOL_ID", null],
+      ["representative", "UNIVERSITY_REPS", null, "UNIVERSITY_ID"],
+      ["admin", "ITADMINS", "SCHOOL_ID", null],
+    ].map(
+      ([role, table, school, university]) =>
+        `SELECT '${role}' AS role,PERSON_ID AS "recordId",${school || "NULL"} AS "schoolId",${university || "NULL"} AS "universityId" FROM ${this.name(table)} WHERE PERSON_ID=?`,
+    );
+    return this.db
+      .prepare(queries.join(" UNION ALL "))
+      .all(personId, personId, personId, personId)
+      .map(cloneRow);
+  }
   async accountDirectory() {
     return this.db
       .prepare(
@@ -288,6 +324,55 @@ export class LocalStore extends Store {
       )
       .all(personId)
       .map((row) => ({ ...cloneRow(row), hasFile: Boolean(row.hasFile) }));
+  }
+  async latestAuditEvent(event) {
+    const row = this.db
+      .prepare(
+        `SELECT AUDIT_ID,DETAIL,CREATED_AT FROM ${this.name("security.Audit")} WHERE EVENT=? ORDER BY CREATED_AT DESC,AUDIT_ID DESC LIMIT 1`,
+      )
+      .get(event);
+    return row ? cloneRow(row) : null;
+  }
+  async auditRecordsByKey(
+    event,
+    key,
+    { legacyKeys = null, legacyIds = [] } = {},
+  ) {
+    const field =
+      "CASE WHEN EVENT=? THEN CAST(json_extract(DETAIL,'$.key') AS TEXT) END";
+    const split = legacyKeys !== null && legacyIds.length > 0;
+    const condition = split
+      ? `((${field}=? AND AUDIT_ID NOT IN (SELECT value FROM json_each(?))) OR (${field} IN (SELECT value FROM json_each(?)) AND AUDIT_ID IN (SELECT value FROM json_each(?))))`
+      : `${field}=?`;
+    const params = split
+      ? [
+          event,
+          event,
+          String(key),
+          JSON.stringify(legacyIds),
+          event,
+          JSON.stringify(legacyKeys),
+          JSON.stringify(legacyIds),
+        ]
+      : [event, event, String(key)];
+    return this.db
+      .prepare(
+        `SELECT AUDIT_ID,DETAIL,CREATED_AT FROM ${this.name("security.Audit")} WHERE EVENT=? AND ${condition}`,
+      )
+      .all(...params)
+      .map(cloneRow);
+  }
+  async scoringPolicyRecords(universityId = null) {
+    const filter =
+      universityId == null
+        ? ""
+        : " AND CASE WHEN EVENT='admissions.policy' THEN CAST(json_extract(DETAIL,'$.universityId') AS TEXT) END=?";
+    return this.db
+      .prepare(
+        `SELECT DETAIL FROM ${this.name("security.Audit")} WHERE EVENT='admissions.policy'${filter}`,
+      )
+      .all(...(universityId == null ? [] : [String(universityId)]))
+      .map(cloneRow);
   }
   async latestDocumentDownload(personId, documentId) {
     return (
@@ -626,6 +711,37 @@ export class PostgresStore extends Store {
       )
     ).rows;
   }
+  async accountAccess(personId) {
+    const rows = (
+      await this.query(
+        `SELECT "ACCOUNT_ID","PERSON_ID","USERNAME","DISABLED" FROM ${this.name("security.Accounts")} WHERE "PERSON_ID"=$1 LIMIT 2`,
+        [personId],
+      )
+    ).rows;
+    return rows.length === 1 ? rows[0] : null;
+  }
+  async personAccess(personId) {
+    return (
+      (
+        await this.query(
+          `SELECT "PERSON_ID","FIRST_NAME","LAST_NAME","EMAIL","USERNAME","PERSON_TYPE" FROM ${this.name("PERSONS")} WHERE "PERSON_ID"=$1`,
+          [personId],
+        )
+      ).rows[0] || null
+    );
+  }
+  async roleAccess(personId) {
+    const queries = [
+      ["learner", "LEARNERS", "SCHOOL_ID", null],
+      ["teacher", "TEACHERS", "SCHOOL_ID", null],
+      ["representative", "UNIVERSITY_REPS", null, "UNIVERSITY_ID"],
+      ["admin", "ITADMINS", "SCHOOL_ID", null],
+    ].map(
+      ([role, table, school, university]) =>
+        `SELECT '${role}' AS role,"PERSON_ID" AS "recordId",${school ? quote(school) : "NULL::integer"} AS "schoolId",${university ? quote(university) : "NULL::integer"} AS "universityId" FROM ${this.name(table)} WHERE "PERSON_ID"=$1`,
+    );
+    return (await this.query(queries.join(" UNION ALL "), [personId])).rows;
+  }
   async accountDirectory() {
     return (
       await this.query(
@@ -659,6 +775,48 @@ export class PostgresStore extends Store {
       await this.query(
         `SELECT ${columns},COALESCE(octet_length("DOCUMENT_BLOB")>0,FALSE) AS "hasFile" FROM ${this.name("DOCUMENTS")} WHERE "PERSON_ID"=$1`,
         [personId],
+      )
+    ).rows;
+  }
+  async latestAuditEvent(event) {
+    return (
+      (
+        await this.query(
+          `SELECT "AUDIT_ID","DETAIL","CREATED_AT" FROM ${this.name("security.Audit")} WHERE "EVENT"=$1 ORDER BY "CREATED_AT" DESC,"AUDIT_ID" DESC LIMIT 1`,
+          [event],
+        )
+      ).rows[0] || null
+    );
+  }
+  async auditRecordsByKey(
+    event,
+    key,
+    { legacyKeys = null, legacyIds = [] } = {},
+  ) {
+    const field = `CASE WHEN "EVENT"=$1 THEN ("DETAIL"::jsonb ->> 'key') END`;
+    const split = legacyKeys !== null && legacyIds.length > 0;
+    const condition = split
+      ? `((${field}=$2 AND NOT ("AUDIT_ID"::text=ANY($3::text[]))) OR (${field}=ANY($4::text[]) AND "AUDIT_ID"::text=ANY($3::text[])))`
+      : `${field}=$2`;
+    const params = split
+      ? [event, String(key), legacyIds, legacyKeys]
+      : [event, String(key)];
+    return (
+      await this.query(
+        `SELECT "AUDIT_ID","DETAIL","CREATED_AT" FROM ${this.name("security.Audit")} WHERE "EVENT"=$1 AND ${condition}`,
+        params,
+      )
+    ).rows;
+  }
+  async scoringPolicyRecords(universityId = null) {
+    const filter =
+      universityId == null
+        ? ""
+        : ` AND CASE WHEN "EVENT"='admissions.policy' THEN ("DETAIL"::jsonb ->> 'universityId') END=$1`;
+    return (
+      await this.query(
+        `SELECT "DETAIL" FROM ${this.name("security.Audit")} WHERE "EVENT"='admissions.policy'${filter}`,
+        universityId == null ? [] : [String(universityId)],
       )
     ).rows;
   }
@@ -819,6 +977,29 @@ export class PostgresStore extends Store {
       LIMIT ${safeLimit(limit)}
     `);
     return (await this.query(sql, params)).rows;
+  }
+
+  async read(fn) {
+    if (this.client) return fn(this);
+    const client = await this.pool.connect();
+    let broken;
+    try {
+      await client.query(
+        "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+      );
+      const result = await fn(new PostgresStore(this.pool, client));
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        broken = rollbackError;
+      }
+      throw error;
+    } finally {
+      client.release(broken);
+    }
   }
 
   async tx(fn) {
