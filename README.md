@@ -2,6 +2,10 @@
 
 Varsity Vault helps learners and career educators explore university admissions and manage applications. The app uses Node.js 24, Express and PostgreSQL.
 
+## Database design
+
+See the [implemented PostgreSQL ERD](docs/database/ERD.md), including security, migrations and the preserved historical design.
+
 ## Run locally
 
 1. Install dependencies with `npm ci`.
