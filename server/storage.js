@@ -289,6 +289,40 @@ export class LocalStore extends Store {
       .all(personId)
       .map((row) => ({ ...cloneRow(row), hasFile: Boolean(row.hasFile) }));
   }
+  async latestDocumentDownload(personId, documentId) {
+    return (
+      this.db
+        .prepare(
+          `SELECT DETAIL,CREATED_AT FROM ${this.name("security.Audit")} WHERE PERSON_ID=? AND EVENT='document.download.authorized' AND CASE WHEN json_valid(DETAIL) THEN CAST(json_extract(DETAIL,'$.documentId') AS TEXT) END=? ORDER BY CREATED_AT DESC LIMIT 1`,
+        )
+        .get(personId, String(documentId)) || null
+    );
+  }
+  async documentMetadataForId(documentId) {
+    const columns = Object.keys(info("DOCUMENTS").columns)
+      .filter((key) => key !== "DOCUMENT_BLOB")
+      .map((key) => '"' + key + '"')
+      .join(",");
+    const row = this.db
+      .prepare(
+        `SELECT ${columns},CASE WHEN length(DOCUMENT_BLOB)>0 THEN 1 ELSE 0 END AS "hasFile" FROM ${this.name("DOCUMENTS")} WHERE DOCUMENT_ID=?`,
+      )
+      .get(documentId);
+    return row ? { ...cloneRow(row), hasFile: Boolean(row.hasFile) } : null;
+  }
+  async prospectusMetadata(universityId = null) {
+    const columns = Object.keys(info("PROSPECTUSES").columns)
+      .filter((key) => key !== "PROSPECTUS_FILE")
+      .map((key) => '"' + key + '"')
+      .join(",");
+    const where = universityId == null ? "" : " WHERE UNIVERSITY_ID=?";
+    return this.db
+      .prepare(
+        `SELECT ${columns},CASE WHEN length(PROSPECTUS_FILE)>0 THEN 1 ELSE 0 END AS "hasFile" FROM ${this.name("PROSPECTUSES")}${where}`,
+      )
+      .all(...(universityId == null ? [] : [universityId]))
+      .map((row) => ({ ...cloneRow(row), hasFile: Boolean(row.hasFile) }));
+  }
   async documentEvidence(personId, verifiedId) {
     return this.db
       .prepare(
@@ -625,6 +659,43 @@ export class PostgresStore extends Store {
       await this.query(
         `SELECT ${columns},COALESCE(octet_length("DOCUMENT_BLOB")>0,FALSE) AS "hasFile" FROM ${this.name("DOCUMENTS")} WHERE "PERSON_ID"=$1`,
         [personId],
+      )
+    ).rows;
+  }
+  async latestDocumentDownload(personId, documentId) {
+    return (
+      (
+        await this.query(
+          `SELECT "DETAIL","CREATED_AT" FROM ${this.name("security.Audit")} WHERE "PERSON_ID"=$1 AND "EVENT"='document.download.authorized' AND CASE WHEN "EVENT"='document.download.authorized' THEN ("DETAIL"::jsonb ->> 'documentId') END=$2 ORDER BY "CREATED_AT" DESC LIMIT 1`,
+          [personId, String(documentId)],
+        )
+      ).rows[0] || null
+    );
+  }
+  async documentMetadataForId(documentId) {
+    const columns = Object.keys(info("DOCUMENTS").columns)
+      .filter((key) => key !== "DOCUMENT_BLOB")
+      .map(quote)
+      .join(",");
+    return (
+      (
+        await this.query(
+          `SELECT ${columns},COALESCE(octet_length("DOCUMENT_BLOB")>0,FALSE) AS "hasFile" FROM ${this.name("DOCUMENTS")} WHERE "DOCUMENT_ID"=$1`,
+          [documentId],
+        )
+      ).rows[0] || null
+    );
+  }
+  async prospectusMetadata(universityId = null) {
+    const columns = Object.keys(info("PROSPECTUSES").columns)
+      .filter((key) => key !== "PROSPECTUS_FILE")
+      .map(quote)
+      .join(",");
+    const where = universityId == null ? "" : ' WHERE "UNIVERSITY_ID"=$1';
+    return (
+      await this.query(
+        `SELECT ${columns},COALESCE(octet_length("PROSPECTUS_FILE")>0,FALSE) AS "hasFile" FROM ${this.name("PROSPECTUSES")}${where}`,
+        universityId == null ? [] : [universityId],
       )
     ).rows;
   }

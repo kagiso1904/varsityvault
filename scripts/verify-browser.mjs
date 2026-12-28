@@ -134,12 +134,21 @@ for (const type of (await db.list("DOCUMENT_TYPES")).filter(
     PERSON_ID: learner.PERSON_ID,
     DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
     DOCUMENT_NAME: type.DOCUMENT_TYPE_NAME,
-    DOCUMENT_BLOB: Buffer.from("synthetic file"),
+    DOCUMENT_BLOB: Buffer.from(
+      "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n",
+    ),
     FILE_NAME: "synthetic.pdf",
     MIME_TYPE: "application/pdf",
     VERIFICATION_STATUS_ID: 2,
   });
 }
+await db.insert("PROSPECTUSES", {
+  UNIVERSITY_ID: university.UNIVERSITY_ID,
+  PROSPECTUS_FILE: Buffer.from("%PDF-1.7\n%%EOF\n"),
+  PROSPECTUS_FILENAME: "Test-only guide.pdf",
+  PROSPECTUS_MIMETYPE: "application/pdf",
+  PROSPECTUS_DATE: "2026-12-28",
+});
 const server = createFullApplication(db).listen(0, "127.0.0.1");
 await once(server, "listening");
 const url = "http://127.0.0.1:" + server.address().port;
@@ -290,6 +299,29 @@ try {
   await page.locator(".sidebar a").first().waitFor();
   assert.equal(await page.locator("[data-lucide]:not(svg)").count(), 0);
   await checkAccessibility(page, "Learner dashboard");
+  await page.goto(url + "/learner/documents.html");
+  await page.locator("#documents-grid a").first().waitFor();
+  assert.match(
+    await page.locator("main").innerText(),
+    /Self-service uploads are currently disabled/,
+  );
+  assert.equal(await page.locator("#upload").count(), 0);
+  await checkAccessibility(page, "Learner documents");
+  const docDownload = page.waitForEvent("download");
+  await page.locator("#documents-grid a").first().click();
+  const downloadedDoc = await docDownload;
+  assert.equal(downloadedDoc.suggestedFilename(), "synthetic.pdf");
+  await page.goto(url + "/learner/prospectuses.html");
+  await page.getByRole("link", { name: "Test-only guide.pdf" }).waitFor();
+  assert.match(
+    await page.locator("main").innerText(),
+    /Uploaded to Varsity Vault/i,
+  );
+  assert.match(
+    await page.locator("main").innerText(),
+    /not confirmation of the current intake/,
+  );
+  await checkAccessibility(page, "Learner prospectus list");
   await page.goto(url + "/learner/compare.html");
   await page.locator("#run-compare").waitFor();
   await checkAccessibility(page, "Learner comparison empty");
@@ -474,6 +506,21 @@ try {
   assert.equal(
     await tp.locator("#learner").inputValue(),
     String(learner.PERSON_ID),
+  );
+  await tp.goto(url + "/teacher/documents.html");
+  await tp.locator("#learner").waitFor();
+  await tp.locator("#learner").selectOption(String(learner.PERSON_ID));
+  await tp.locator("#documents-grid a").first().waitFor();
+  await checkAccessibility(tp, "Teacher document verification");
+  const educatorDownload = tp.waitForEvent("download");
+  await tp.locator("#documents-grid a").first().click();
+  await educatorDownload;
+  tp.once("dialog", (dialog) => dialog.accept());
+  await tp.locator("#documents-grid [data-doc]").first().click();
+  await tp.waitForFunction(() =>
+    document
+      .querySelector("#feedback")
+      ?.textContent.includes("Verification recorded"),
   );
   await tp.goto(url + "/teacher/applications.html");
   await tp.getByRole("button", { name: "Review before screening" }).click();

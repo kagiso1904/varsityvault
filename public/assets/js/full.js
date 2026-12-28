@@ -1888,7 +1888,7 @@ async function universityProfile() {
       (o) => String(o.UNIVERSITY_ID) === id,
     ),
     brochures = prospectusData.prospectuses.filter(
-      (p) => String(p.UNIVERSITY_ID) === id,
+      (p) => String(p.UNIVERSITY_ID) === id && p.hasFile,
     ),
     locations = campusLocations(university),
     website = safeHttps(university.WEBSITE);
@@ -1918,6 +1918,7 @@ async function universityProfile() {
     </section>
     <section class="panel" id="prospectuses">
       <h2>Prospectuses</h2>
+      <p class="muted">Dates below are upload dates, not independently confirmed publication dates. Check the current intake in the official university source.</p>
       ${brochures.length ? "<ul>" + brochures.map((p) => `<li><a href="/api/prospectuses/${encodeURIComponent(p.PROSPECTUS_ID)}/download">${esc(p.PROSPECTUS_FILENAME || "Download prospectus")}</a>${p.PROSPECTUS_DATE ? " · " + esc(p.PROSPECTUS_DATE) : ""}</li>`).join("") + "</ul>" : `<p>No prospectus file has been uploaded here.${website ? ` Find the latest prospectus on the <a href="${esc(website)}" target="_blank" rel="noopener noreferrer">university website</a>.` : ""}</p>`}
     </section>
     <section class="panel">
@@ -2787,8 +2788,10 @@ async function documentsPage() {
     title(
       "Documents",
       user.role === "teacher"
-        ? "Download reports and identity documents before verifying."
-        : "Upload PDF, PNG or JPEG documents up to 6 MB.",
+        ? "Download and review each actual report or identity document before verifying."
+        : documentUploads
+          ? "Upload PDF, PNG or JPEG documents up to 6 MB."
+          : "Review your existing documents. Self-service uploads are currently disabled.",
     ) +
       /* HTML */ `
         <section class="panel">
@@ -2806,6 +2809,11 @@ async function documentsPage() {
                 `
               : ""
           }
+          <p class="muted">
+            If an older attachment downloads as a .bin file, its basic format
+            was not recognized. Ask for a valid PDF, PNG or JPEG instead of
+            renaming or opening it. Format checks are not malware scanning.
+          </p>
           <div id="documents-grid"></div>
           ${
             user.role === "learner" && documentUploads
@@ -2853,13 +2861,14 @@ async function documentsPage() {
             <td>${esc(d.UPLOAD_DATE)}</td>
             <td>${esc(verifiedLabel(d.VERIFICATION_STATUS_ID))}</td>
             <td>
-              ${d.hasFile ? '<a href="/api/documents/' + encodeURIComponent(d.DOCUMENT_ID) + '/download">Download</a>' : '<span class="muted">No file uploaded</span>'}
+              ${d.hasFile ? '<a href="/api/documents/' + encodeURIComponent(d.DOCUMENT_ID) + '/download" aria-label="Download ' + esc(d.DOCUMENT_NAME) + '">Download</a>' : '<span class="muted">No file uploaded</span>'}
               ${
                 user.role === "teacher"
                   ? /* HTML */ `
                       <button
                         class="secondary compact"
                         data-doc="${d.DOCUMENT_ID}"
+                        aria-label="Verify ${esc(d.DOCUMENT_NAME)}"
                         ${d.hasFile ? "" : "disabled"}
                       >
                         Verify
@@ -2867,6 +2876,7 @@ async function documentsPage() {
                       <button
                         class="secondary compact"
                         data-reject="${d.DOCUMENT_ID}"
+                        aria-label="Reject ${esc(d.DOCUMENT_NAME)}"
                       >
                         Reject
                       </button>
@@ -2886,12 +2896,22 @@ async function documentsPage() {
         b.addEventListener(
           "click",
           guard(async () => {
+            if (
+              decision === "Verified" &&
+              !confirm(
+                "Have you downloaded and reviewed this exact learner document and confirmed it is the correct evidence?",
+              )
+            )
+              return;
             feedback(
               (
                 await request("/api/teacher/verify", "POST", {
                   learnerId: Number(learner),
                   documentId: Number(b.getAttribute(attribute)),
                   decision,
+                  ...(decision === "Verified"
+                    ? { reviewedDocument: true }
+                    : {}),
                 })
               ).message,
             );
@@ -2938,8 +2958,13 @@ async function prospectuses() {
     ) +
       /* HTML */ `
         <section class="panel">
+          <p class="notice">
+            Uploaded documents are reference material, not confirmation of the
+            current intake. Verify the edition, programme and deadline directly
+            with the university.
+          </p>
           ${table(
-            ["University", "Prospectus", "Published"],
+            ["University", "Prospectus", "Uploaded to Varsity Vault"],
             data.prospectuses.map(
               (item) => /* HTML */ `
                 <tr>
@@ -2947,11 +2972,7 @@ async function prospectuses() {
                     ${esc(universityNames.get(String(item.UNIVERSITY_ID)) || "University")}
                   </th>
                   <td>
-                    <a
-                      href="/api/prospectuses/${encodeURIComponent(item.PROSPECTUS_ID)}/download"
-                    >
-                      ${esc(item.PROSPECTUS_FILENAME)}
-                    </a>
+                    ${item.hasFile ? `<a href="/api/prospectuses/${encodeURIComponent(item.PROSPECTUS_ID)}/download">${esc(item.PROSPECTUS_FILENAME || "Download prospectus")}</a>` : '<span class="muted">File not uploaded</span>'}
                   </td>
                   <td>${esc(item.PROSPECTUS_DATE)}</td>
                 </tr>

@@ -395,10 +395,71 @@ test(
           assert.equal(login.status, 200);
           const cookie = login.headers.get("set-cookie").split(";")[0];
           const data = await (await get("/api/me", cookie)).json();
-          return { cookie, headers: { cookie, "x-csrf-token": data.csrf } };
+          return {
+            cookie,
+            user: data.user,
+            headers: { cookie, "x-csrf-token": data.csrf },
+          };
         };
         const teacher = await loginRole("teacher"),
           rep = await loginRole("representative");
+        const ownUniId = rep.user.universityId;
+        const anotherUni = (await store.list("UNIVERSITIES")).find(
+          (row) => String(row.UNIVERSITY_ID) !== String(ownUniId),
+        );
+        const pdf = Buffer.from(
+          "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n",
+        );
+        const guide = await store.insert("PROSPECTUSES", {
+          UNIVERSITY_ID: ownUniId,
+          PROSPECTUS_FILE: pdf,
+          PROSPECTUS_FILENAME: "Isolated guide.pdf",
+          PROSPECTUS_MIMETYPE: "application/pdf",
+          PROSPECTUS_DATE: "2026-12-28",
+        });
+        const otherGuide = await store.insert("PROSPECTUSES", {
+          UNIVERSITY_ID: anotherUni.UNIVERSITY_ID,
+          PROSPECTUS_FILE: pdf,
+          PROSPECTUS_FILENAME: "Other isolated guide.pdf",
+          PROSPECTUS_MIMETYPE: "application/pdf",
+          PROSPECTUS_DATE: "2026-12-28",
+        });
+        const prospectuses = (
+          await (await get("/api/prospectuses", rep.cookie)).json()
+        ).prospectuses;
+        assert.ok(
+          prospectuses.some(
+            (p) =>
+              String(p.PROSPECTUS_ID) === String(guide.PROSPECTUS_ID) &&
+              p.hasFile,
+          ),
+        );
+        assert.ok(
+          prospectuses.every(
+            (p) =>
+              String(p.UNIVERSITY_ID) === String(ownUniId) &&
+              !("PROSPECTUS_FILE" in p),
+          ),
+        );
+        assert.equal(
+          (
+            await get(
+              "/api/prospectuses/" + otherGuide.PROSPECTUS_ID + "/download",
+              rep.cookie,
+            )
+          ).status,
+          404,
+        );
+        const guideDownload = await get(
+          "/api/prospectuses/" + guide.PROSPECTUS_ID + "/download",
+          rep.cookie,
+        );
+        assert.equal(guideDownload.status, 200);
+        assert.match(
+          guideDownload.headers.get("content-type"),
+          /^application\/pdf/,
+        );
+        assert.deepEqual(Buffer.from(await guideDownload.arrayBuffer()), pdf);
         const submitted = fixture.seededApplications.find(
           (x) => x.initialState === "Submitted",
         );
@@ -469,21 +530,30 @@ test(
           ).status,
           200,
         );
-        for (const d of docs)
+        for (const d of docs) {
+          const body = {
+            learnerId: learner.personId,
+            documentId: d.DOCUMENT_ID,
+            decision: "Verified",
+            reviewedDocument: true,
+          };
           assert.equal(
-            (
-              await post(
-                "/api/teacher/verify",
-                {
-                  learnerId: learner.personId,
-                  documentId: d.DOCUMENT_ID,
-                  decision: "Verified",
-                },
-                teacher.headers,
-              )
-            ).status,
+            (await post("/api/teacher/verify", body, teacher.headers)).status,
+            409,
+            "verify requires educator's own download",
+          );
+          const file = await get(
+            "/api/documents/" + d.DOCUMENT_ID + "/download",
+            teacher.cookie,
+          );
+          assert.equal(file.status, 200);
+          assert.match(file.headers.get("content-type"), /^application\/pdf/);
+          await file.arrayBuffer();
+          assert.equal(
+            (await post("/api/teacher/verify", body, teacher.headers)).status,
             200,
           );
+        }
         const ready = await (await get(reviewPath, teacher.cookie)).json();
         assert.equal(ready.actions[0].enabled, true);
         // Evidence changes invalidate the exact review version shown to staff.
@@ -597,17 +667,34 @@ test(
             404,
           );
         }
-        assert.equal(
-          (
-            await get(
-              "/api/documents/" +
-                evidence.documents[0].DOCUMENT_ID +
-                "/download",
-              rep.cookie,
-            )
-          ).status,
-          200,
+        const authorizedFile = await get(
+          "/api/documents/" + evidence.documents[0].DOCUMENT_ID + "/download",
+          rep.cookie,
         );
+        assert.equal(authorizedFile.status, 200);
+        assert.match(
+          authorizedFile.headers.get("content-disposition"),
+          /^attachment;/,
+        );
+        assert.equal(authorizedFile.headers.get("cache-control"), "no-store");
+        assert.ok((await authorizedFile.arrayBuffer()).byteLength > 0);
+        const downloadAudit = await store.list("security.Audit", {
+          EVENT: "document.download.authorized",
+          PERSON_ID: rep.user.personId,
+        });
+        assert.ok(
+          downloadAudit.some(
+            (event) =>
+              String(JSON.parse(event.DETAIL).documentId) ===
+              String(evidence.documents[0].DOCUMENT_ID),
+          ),
+        );
+        assert.ok(
+          downloadAudit.every(
+            (event) => !("filename" in JSON.parse(event.DETAIL)),
+          ),
+        );
+
         const provisional = fixture.seededApplications.find(
           (x) => x.initialState === "Provisionally Accepted",
         );

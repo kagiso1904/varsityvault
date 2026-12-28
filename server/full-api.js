@@ -1,4 +1,19 @@
 import {
+  allowedFileMime,
+  fileShapeValid,
+  matchingFileExtension,
+} from "./file-safety.js";
+const downloadReply = Symbol("authorizedFileDownload");
+function downloadName(value, mime, fallback = "document") {
+  let name;
+  try {
+    name = safeFilename(value || fallback);
+  } catch {
+    name = fallback;
+  }
+  return matchingFileExtension(name, mime);
+}
+import {
   publicDirectory,
   publicProgrammeReferences,
   officialUniversitySource,
@@ -795,11 +810,49 @@ export function fullApi(
         if (remaining > 0)
           await new Promise((resolve) => setTimeout(resolve, remaining));
         if (output !== undefined && !res.headersSent) {
-          if (Number.isInteger(output.__httpStatus)) {
+          // Authorization/audit transaction has committed before file bytes leave the server.
+          if (output?.[downloadReply]) {
+            const { data, mime, name } = output[downloadReply];
+            res
+              .type(mime)
+              .set("Cache-Control", "no-store")
+              .set("Content-Disposition", 'attachment; filename="' + name + '"')
+              .send(data);
+          } else if (Number.isInteger(output?.__httpStatus)) {
             const { __httpStatus, ...body } = output;
             res.status(__httpStatus).json(body);
           } else res.json(output);
         }
+      } catch (error) {
+        next(error);
+      }
+    };
+  const beforeRawUpload =
+    (...roles) =>
+    async (req, res, next) => {
+      try {
+        const origin = req.get("origin");
+        if (origin && origin !== `${req.protocol}://${req.get("host")}`)
+          throw bad("Cross-site request refused.", 403);
+        const secret = readToken(req);
+        if (!secret) throw bad("Please sign in.", 401);
+        await store.tx(async (db) => {
+          const session = (
+            await db.list("security.Sessions", { TOKEN_HASH: digest(secret) })
+          )[0];
+          if (!session || session.EXPIRES <= now())
+            throw bad("Please sign in.", 401);
+          const account = (
+            await db.list("security.Accounts", { PERSON_ID: session.PERSON_ID })
+          )[0];
+          if (!account || account.DISABLED) throw bad("Please sign in.", 401);
+          const u = await userContext(db, session.PERSON_ID);
+          if (!u) throw bad("Please sign in.", 401);
+          role(u, ...roles);
+          if (req.get("x-csrf-token") !== session.CSRF)
+            throw bad("Refresh the page before changing data.", 403);
+        });
+        next();
       } catch (error) {
         next(error);
       }
@@ -2129,6 +2182,7 @@ export function fullApi(
   );
   router.post(
     "/documents",
+    beforeRawUpload("learner"),
     express.raw({
       type: ["application/pdf", "image/png", "image/jpeg"],
       limit: "6mb",
@@ -2141,20 +2195,11 @@ export function fullApi(
       if (!Buffer.isBuffer(req.body) || !req.body.length)
         throw bad("Upload a PDF, PNG or JPEG, up to 6 MB.");
       const data = req.body,
-        mime = req.get("content-type").split(";")[0];
-      if (!(
-        (mime === "application/pdf" &&
-          data.subarray(0, 5).toString() === "%PDF-") ||
-        (mime === "image/png" &&
-          data
-            .subarray(0, 8)
-            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
-        (mime === "image/jpeg" &&
-          data[0] === 255 &&
-          data[1] === 216 &&
-          data[2] === 255)
-      ))
-        throw bad("The file signature does not match its type.");
+        mime = allowedFileMime(req.get("content-type"));
+      if (!mime || !fileShapeValid(data, mime))
+        throw bad(
+          "The file appears incomplete, malformed, too large or does not match its declared PDF/PNG/JPEG type.",
+        );
       const apps = await db.list("APPLICATIONS", { LEARNER_ID: u.recordId }),
         statuses = await db.list("APPLICATION_STATUSES");
       if (
@@ -2174,7 +2219,10 @@ export function fullApi(
           "Final NSC uploads unlock after provisional acceptance.",
           409,
         );
-      const name = safeFilename(req.get("x-file-name"));
+      const name = matchingFileExtension(
+        safeFilename(req.get("x-file-name")),
+        mime,
+      );
       const pending = await verificationId(db, "Pending");
       await db.insert("DOCUMENTS", {
         DOCUMENT_NAME: type.DOCUMENT_TYPE_NAME,
@@ -2198,9 +2246,16 @@ export function fullApi(
   router.get(
     "/documents/:id/download",
     wrap(async (db, u, req, res) => {
-      const d = await one(db, "DOCUMENTS", { DOCUMENT_ID: id(req.params.id) });
+      const documentId = id(req.params.id),
+        d = await db.documentMetadataForId(documentId);
+      const missing = () =>
+        bad("Document not found in your access scope.", 404);
+      if (!d) throw missing();
       let allowed = sameId(d.PERSON_ID, u.personId) || u.role === "admin";
-      const l = (await db.list("LEARNERS", { PERSON_ID: d.PERSON_ID }))[0];
+      const l =
+        !allowed && ["teacher", "representative"].includes(u.role)
+          ? (await db.list("LEARNERS", { PERSON_ID: d.PERSON_ID }))[0]
+          : null;
       if (l && u.role === "teacher") allowed = sameId(l.SCHOOL_ID, u.schoolId);
       if (l && u.role === "representative") {
         const verified = await verificationId(db, "Verified");
@@ -2210,7 +2265,7 @@ export function fullApi(
           })
         )[0];
         if (
-          d.DOCUMENT_BLOB?.length &&
+          d.hasFile &&
           sameId(d.VERIFICATION_STATUS_ID, verified) &&
           documentType
         ) {
@@ -2233,21 +2288,42 @@ export function fullApi(
           }
         }
       }
-      if (!allowed) throw bad("Document not found in your access scope.", 404);
-      if (!d.DOCUMENT_BLOB?.length)
+      if (!allowed) throw missing();
+      if (!d.hasFile)
         throw bad(
           "No uploaded file is available for this document. Ask the learner to upload it again.",
           404,
         );
-      res
-        .type(d.MIME_TYPE || "application/octet-stream")
-        .set(
-          "Content-Disposition",
-          'attachment; filename="' +
-            safeFilename(d.FILE_NAME || d.DOCUMENT_NAME || "document.pdf") +
-            '"',
-        )
-        .send(Buffer.from(d.DOCUMENT_BLOB));
+      const stored = await one(db, "DOCUMENTS", {
+        DOCUMENT_ID: documentId,
+        PERSON_ID: d.PERSON_ID,
+      });
+      const data = Buffer.from(stored.DOCUMENT_BLOB || []);
+      if (!data.length)
+        throw bad(
+          "No uploaded file is available for this document. Ask the learner to upload it again.",
+          404,
+        );
+      const declaredMime = allowedFileMime(stored.MIME_TYPE);
+      const mime =
+        declaredMime && fileShapeValid(data, declaredMime)
+          ? declaredMime
+          : "application/octet-stream";
+      if (req.method === "GET")
+        await audit(db, u.personId, "document.download.authorized", {
+          documentId,
+          typeId: d.DOCUMENT_TYPE_ID,
+          role: u.role,
+          bytes: data.length,
+          formatRecognized: mime !== "application/octet-stream",
+        });
+      return {
+        [downloadReply]: {
+          data,
+          mime,
+          name: downloadName(stored.FILE_NAME || stored.DOCUMENT_NAME, mime),
+        },
+      };
     }),
   );
   router.get(
@@ -2618,16 +2694,41 @@ export function fullApi(
           req.body.decision === "Rejected" ? "Rejected" : "Verified",
         );
       if (req.body.documentId) {
-        const d = await one(db, "DOCUMENTS", {
-          DOCUMENT_ID: id(req.body.documentId),
-        });
-        if (!sameId(d.PERSON_ID, l.PERSON_ID))
-          throw bad("Document does not belong to this learner.", 403);
-        if (req.body.decision === "Verified" && !d.DOCUMENT_BLOB?.length)
+        const d = await db.documentMetadataForId(id(req.body.documentId));
+        if (!d || !sameId(d.PERSON_ID, l.PERSON_ID))
+          throw bad("Document not found in your learner scope.", 404);
+        if (req.body.decision === "Verified" && !d.hasFile)
           throw bad(
             "The learner must upload the document file before it can be verified.",
             409,
           );
+        if (req.body.decision === "Verified") {
+          if (req.body.reviewedDocument !== true)
+            throw bad(
+              "Confirm you reviewed this document before verifying.",
+              409,
+            );
+          const access = await db.latestDocumentDownload(
+            u.personId,
+            d.DOCUMENT_ID,
+          );
+          let recognized = false;
+          try {
+            recognized =
+              JSON.parse(access?.DETAIL || "{}").formatRecognized === true;
+          } catch {}
+          const elapsed = Date.now() - Date.parse(access?.CREATED_AT);
+          if (
+            !recognized ||
+            !Number.isFinite(elapsed) ||
+            elapsed < 0 ||
+            elapsed > 24 * 60 * 60 * 1000
+          )
+            throw bad(
+              "Download this document from your own educator session and review the recognized PDF/PNG/JPEG file before verifying. Legacy binary attachments must be replaced with a valid file.",
+              409,
+            );
+        }
         await db.update(
           "DOCUMENTS",
           { DOCUMENT_ID: d.DOCUMENT_ID },
@@ -2657,7 +2758,13 @@ export function fullApi(
       }
       if (!req.body.documentId)
         await snapshot(db, u.personId, l.PERSON_ID, id(req.body.examTypeId));
-      await audit(db, u.personId, "teacher.verify", req.body);
+      await audit(db, u.personId, "teacher.verify", {
+        learnerId: l.PERSON_ID,
+        status: req.body.decision,
+        ...(req.body.documentId
+          ? { documentId: id(req.body.documentId) }
+          : { examId: id(req.body.examTypeId) }),
+      });
       return { message: "Verification recorded." };
     }),
   );
@@ -3302,6 +3409,9 @@ export function fullApi(
         "applicationId",
         "offeringId",
         "examId",
+        "documentId",
+        "typeId",
+        "formatRecognized",
       ]);
       const summarize = (raw) => {
         try {
@@ -3919,27 +4029,32 @@ export function fullApi(
   router.patch("/admin/directories/:type/:id", saveDirectory);
   router.get(
     "/prospectuses",
-    wrap(async (db, u) => ({
-      prospectuses: (await db.list("PROSPECTUSES")).map(
-        ({ PROSPECTUS_FILE, ...p }) => p,
-      ),
-    })),
+    wrap(async (db, u) => {
+      if (u.role === "representative" && !u.universityId)
+        throw bad("Your account has no assigned university.", 403);
+      return {
+        prospectuses: await db.prospectusMetadata(
+          u.role === "representative" ? u.universityId : null,
+        ),
+      };
+    }),
   );
   router.post(
     "/prospectuses",
+    beforeRawUpload("representative"),
     express.raw({ type: "application/pdf", limit: "6mb" }),
     wrap(async (db, u, req) => {
       role(u, "representative");
-      if (
-        !Buffer.isBuffer(req.body) ||
-        req.body.subarray(0, 5).toString() !== "%PDF-"
-      )
-        throw bad("Upload a PDF prospectus.");
+      if (!u.universityId)
+        throw bad("Your account has no assigned university.", 403);
+      if (!fileShapeValid(req.body, "application/pdf"))
+        throw bad("Upload a complete PDF prospectus, up to 6 MB.");
       await db.insert("PROSPECTUSES", {
         UNIVERSITY_ID: u.universityId,
         PROSPECTUS_FILE: req.body,
-        PROSPECTUS_FILENAME: safeFilename(
-          req.get("x-file-name") || "prospectus.pdf",
+        PROSPECTUS_FILENAME: matchingFileExtension(
+          safeFilename(req.get("x-file-name") || "prospectus.pdf"),
+          "application/pdf",
         ),
         PROSPECTUS_MIMETYPE: "application/pdf",
         PROSPECTUS_DATE: date(),
@@ -3951,23 +4066,34 @@ export function fullApi(
   router.get(
     "/prospectuses/:id/download",
     wrap(async (db, u, req, res) => {
-      const p = await one(db, "PROSPECTUSES", {
-        PROSPECTUS_ID: id(req.params.id),
-      });
+      if (u.role === "representative" && !u.universityId)
+        throw bad("Your account has no assigned university.", 403);
+      const prospectusId = id(req.params.id);
+      const p = (
+        await db.list("PROSPECTUSES", {
+          PROSPECTUS_ID: prospectusId,
+          ...(u.role === "representative"
+            ? { UNIVERSITY_ID: u.universityId }
+            : {}),
+        })
+      )[0];
+      if (!p) throw bad("Prospectus not found in your access scope.", 404);
       if (!p.PROSPECTUS_FILE?.length)
         throw bad(
           "No prospectus file has been uploaded for this record yet.",
           404,
         );
-      res
-        .type("application/pdf")
-        .set(
-          "Content-Disposition",
-          'attachment; filename="' +
-            safeFilename(p.PROSPECTUS_FILENAME || "prospectus.pdf") +
-            '"',
-        )
-        .send(Buffer.from(p.PROSPECTUS_FILE));
+      const data = Buffer.from(p.PROSPECTUS_FILE),
+        mime = fileShapeValid(data, "application/pdf")
+          ? "application/pdf"
+          : "application/octet-stream";
+      return {
+        [downloadReply]: {
+          data,
+          mime,
+          name: downloadName(p.PROSPECTUS_FILENAME, mime, "prospectus"),
+        },
+      };
     }),
   );
   installCrud(router, { wrap, role, id });
