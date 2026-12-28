@@ -1,6 +1,7 @@
 import {
   publicDirectory,
   publicProgrammeReferences,
+  officialUniversitySource,
 } from "./public-directory.js";
 import { installCrud } from "./crud.js";
 import { universityLocations } from "./university-locations.js";
@@ -251,15 +252,27 @@ function offeringInformation(
       : {}),
     ...(row ? JSON.parse(row.PAYLOAD) : {}),
   };
+  const approvedSource = officialUniversitySource(
+    config.source,
+    university.UNIVERSITY_NAME,
+  );
+  if (!approvedSource && config.approvalBasis === "manual_source_attestation") {
+    config.status = "pending";
+    config.sourceDomainBasis = null;
+  }
   return {
     ...o,
     university: university.UNIVERSITY_NAME,
+    officialSource: approvedSource,
     qualification: qualification.QUAL_NAME,
     program: program.PROGRAM_NAME,
     config,
     availability: offeringAvailability(config, o.APPLICATION_CLOSING_DATE),
     evidenceLabel: admissionEvidenceLabel(config, o.APPLICATION_CLOSING_DATE),
   };
+}
+function learnerSafeOffering(o) {
+  return { ...o, config: { ...o.config, source: o.officialSource || null } };
 }
 // One bounded query per table, not five extra queries per programme.
 async function listingOfferings(db, universityId = null) {
@@ -302,8 +315,19 @@ function dashboardApplication(row) {
       : {}),
     ...(row.POLICY_PAYLOAD ? JSON.parse(row.POLICY_PAYLOAD) : {}),
   };
+  const approvedSource = officialUniversitySource(
+    config.source,
+    row.OFFERING_UNIVERSITY,
+  );
+  if (!approvedSource && config.approvalBasis === "manual_source_attestation") {
+    config.status = "pending";
+    config.sourceDomainBasis = null;
+  }
+  config.source = approvedSource;
   return {
     ...row,
+    // The database join contains the raw policy JSON; callers need the scoped projection only.
+    POLICY_PAYLOAD: undefined,
     status: row.APPLICATION_STATUS,
     learnerName: row.LEARNER_FIRST_NAME + " " + row.LEARNER_LAST_NAME,
     learnerId: row.LEARNER_ID,
@@ -313,6 +337,7 @@ function dashboardApplication(row) {
       APPLICATION_CLOSING_DATE: row.OFFERING_CLOSING_DATE,
       qualification: row.OFFERING_QUALIFICATION,
       university: row.OFFERING_UNIVERSITY,
+      officialSource: approvedSource,
       config,
     },
   };
@@ -344,7 +369,7 @@ function assessmentFromRecords(rows, o, exam) {
             .join(" "),
         }
       : {}),
-    offering: o,
+    offering: learnerSafeOffering(o),
   };
 }
 async function history(db, a, target, u) {
@@ -831,73 +856,81 @@ export function fullApi(
   });
   router.get(
     "/catalog",
-    wrap(
-      async (db, u) => {
-        const allSchools = await db.list("SCHOOLS"),
-          schools =
-            u?.role === "admin"
-              ? allSchools.map((s) => ({
-                  ...s,
-                  SCHOOL_NAME:
-                    s.EMIS_NUMBER === "LOCAL-ONLY"
-                      ? s.SCHOOL_NAME + " (local setup only)"
-                      : s.SCHOOL_NAME,
-                }))
-              : allSchools
-                  .filter((s) => s.EMIS_NUMBER !== "LOCAL-ONLY")
-                  .map(({ SCHOOL_ID, SCHOOL_NAME }) => ({
-                    SCHOOL_ID,
-                    SCHOOL_NAME,
-                  })),
-          universities = await db.list("UNIVERSITIES"),
-          subjects = await db.list("SUBJECTS"),
-          examTypes = await db.list("EXAM_TYPES"),
-          documentTypes = await db.list("DOCUMENT_TYPES"),
-          verificationStatuses = await db.list("VERIFICATION_STATUSES"),
-          studyModes = await db.list("STUDY_MODES"),
-          provinces = await db.list("PROVINCES"),
-          cities = await db.list("CITIES"),
-          addresses = await db.list("UNIVERSITY_ADDRESSES"),
-          applicationStatuses = await db.list("APPLICATION_STATUSES"),
-          actions = await db.list("ACTIONS"),
-          achievementLevels = await db.list("ACHIEVEMENT_LEVELS");
-        return {
-          applicationStatuses,
-          actions,
-          achievementLevels,
-          schools,
-          universities: universities
-            .filter(
-              (item) =>
-                u?.role !== "representative" ||
-                String(item.UNIVERSITY_ID) === String(u.universityId),
-            )
-            .map((u) => {
-              const locations = universityLocations(
-                u,
-                addresses,
-                cities,
-                provinces,
-              );
-              const address = locations[0];
-              return {
-                ...u,
-                CITY_ID: address?.CITY_ID ?? null,
-                STREET_NAME: address?.STREET_NAME ?? null,
-                LOCATIONS: locations,
-              };
-            }),
-          subjects,
-          examTypes,
-          documentTypes,
-          verificationStatuses,
-          studyModes,
-          provinces,
-          cities,
-        };
-      },
-      { publicRoute: true },
-    ),
+    wrap(async (db, u) => {
+      const allSchools =
+          u.role === "admin"
+            ? await db.list("SCHOOLS")
+            : u.schoolId != null
+              ? await db.list("SCHOOLS", { SCHOOL_ID: u.schoolId })
+              : [],
+        schools =
+          u?.role === "admin"
+            ? allSchools.map((s) => ({
+                ...s,
+                SCHOOL_NAME:
+                  s.EMIS_NUMBER === "LOCAL-ONLY"
+                    ? s.SCHOOL_NAME + " (local setup only)"
+                    : s.SCHOOL_NAME,
+              }))
+            : allSchools.map(({ SCHOOL_ID, SCHOOL_NAME }) => ({
+                SCHOOL_ID,
+                SCHOOL_NAME,
+              })),
+        universities = await db.list("UNIVERSITIES"),
+        subjects = await db.list("SUBJECTS"),
+        examTypes = await db.list("EXAM_TYPES"),
+        documentTypes = await db.list("DOCUMENT_TYPES"),
+        verificationStatuses = await db.list("VERIFICATION_STATUSES"),
+        studyModes = await db.list("STUDY_MODES"),
+        provinces = await db.list("PROVINCES"),
+        cities = await db.list("CITIES"),
+        addresses = await db.list("UNIVERSITY_ADDRESSES"),
+        applicationStatuses = await db.list("APPLICATION_STATUSES"),
+        actions = await db.list("ACTIONS"),
+        achievementLevels = await db.list("ACHIEVEMENT_LEVELS");
+      return {
+        applicationStatuses,
+        actions,
+        achievementLevels,
+        schools,
+        universities: universities
+          .filter(
+            (item) =>
+              u?.role !== "representative" ||
+              String(item.UNIVERSITY_ID) === String(u.universityId),
+          )
+          .map((university) => {
+            const locations = universityLocations(
+              university,
+              addresses,
+              cities,
+              provinces,
+            );
+            const address = locations[0];
+            return {
+              ...university,
+              ...(u.role === "admin"
+                ? {}
+                : {
+                    WEBSITE: officialUniversitySource(
+                      university.WEBSITE,
+                      university.UNIVERSITY_NAME,
+                    ),
+                  }),
+              CITY_ID: address?.CITY_ID ?? null,
+              STREET_NAME: address?.STREET_NAME ?? null,
+              LOCATIONS: locations,
+            };
+          }),
+        subjects,
+        examTypes,
+        documentTypes,
+        verificationStatuses,
+        studyModes,
+        provinces,
+        cities,
+      };
+    }),
   );
   router.post(
     "/auth/login",
@@ -2001,11 +2034,14 @@ export function fullApi(
     wrap(async (db, u) => {
       if (u.role === "representative" && !u.universityId)
         throw bad("Your account has no assigned university.", 403);
+      const offerings = await listingOfferings(
+        db,
+        u.role === "representative" ? u.universityId : null,
+      );
       return {
-        offerings: await listingOfferings(
-          db,
-          u.role === "representative" ? u.universityId : null,
-        ),
+        offerings: ["admin", "representative"].includes(u.role)
+          ? offerings
+          : offerings.map(learnerSafeOffering),
       };
     }),
   );
@@ -3365,6 +3401,18 @@ export function fullApi(
         "Confirm the official source, opening and closing dates, and academic minimum before attesting 2028 requirements.",
       );
     if (
+      attesting &&
+      !officialUniversitySource(b.source, university.UNIVERSITY_NAME)
+    )
+      throw bad(
+        "Attest only a public HTTPS source on the university's approved official domain. Leave other links pending for institutional verification.",
+      );
+    if (
+      b.scoringMode !== undefined &&
+      !["", "standard", "BANDS", "RAW"].includes(b.scoringMode)
+    )
+      throw bad("Choose a supported scoring method or leave it unconfirmed.");
+    if (
       b.minScore !== null &&
       (!Number.isInteger(b.minScore) || b.minScore < 0 || b.minScore > 32767)
     )
@@ -3456,6 +3504,11 @@ export function fullApi(
       throw bad("Standard final APS must be a whole number from 0–42.");
     if (attesting && scoring && scoring.status !== "READY")
       throw bad("The configured scoring rules still require technical review.");
+    const actualScoringMode = scoring?.mode || "standard";
+    if (attesting && b.scoringMode !== actualScoringMode)
+      throw bad(
+        "Explicitly confirm the programme's actual scoring method before attesting. A generic APS must not be assumed.",
+      );
     const requestedModes = b.confirmedStudyModeIds ?? [];
     const studyModes = await db.list("STUDY_MODES");
     if (
@@ -3544,6 +3597,7 @@ export function fullApi(
             sourceEdition: "2028 source reviewed by authorized staff",
             approvalBasis: "manual_source_attestation",
             calendarBasis: "official_source",
+            sourceDomainBasis: "official_university_domain",
             requirementsBasis: "staff_attested_source",
             attestedAt: new Date().toISOString(),
           }
@@ -3556,6 +3610,12 @@ export function fullApi(
       requiredCodes: Array.isArray(b.requiredCodes) ? b.requiredCodes : [],
       subjectMinimums: b.subjectMinimums || {},
       scoring,
+      scoringMethodBasis: attesting
+        ? scoring
+          ? "configured_policy"
+          : "standard_six_subject_aps"
+        : null,
+      scoringModeDraft: b.scoringMode || null,
       subjectGroups,
       requiredDocumentIds: [...new Set(requiredDocumentIds)],
       confirmedStudyModes,
@@ -3574,6 +3634,7 @@ export function fullApi(
       ...(!attesting
         ? {
             attestedAt: null,
+            sourceDomainBasis: null,
             ...(previousConfig.attestedAt
               ? {
                   sourceEdition:

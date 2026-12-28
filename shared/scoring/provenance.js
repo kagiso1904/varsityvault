@@ -26,6 +26,7 @@ export function hasCurrentAdmissionSource(
     config.sourceAcademicYear === config.intake &&
     config.approvalBasis === "manual_source_attestation" &&
     config.calendarBasis === "official_source" &&
+    config.sourceDomainBasis === "official_university_domain" &&
     typeof config.source === "string" &&
     config.source.startsWith("https://") &&
     Number.isFinite(config.minScore) &&
@@ -40,7 +41,10 @@ export function hasCurrentAdmissionSource(
     ) &&
     new Set(config.confirmedStudyModes.map((mode) => mode.id)).size ===
       config.confirmedStudyModes.length &&
-    (!config.scoring || config.scoring.status === "READY") &&
+    (config.scoring
+      ? config.scoring.status === "READY" &&
+        config.scoringMethodBasis === "configured_policy"
+      : config.scoringMethodBasis === "standard_six_subject_aps") &&
     admissionDateValid(config.sourceClosingDate) &&
     admissionDateValid(config.sourceOpeningDate) &&
     config.openingDate === config.sourceOpeningDate &&

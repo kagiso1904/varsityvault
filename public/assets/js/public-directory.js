@@ -92,8 +92,7 @@ function createUniversityCard(u) {
     query.focus();
   });
   actions.append(button);
-  const website = safeLink("Official university website", u.website);
-  if (website) actions.append(website);
+  appendUniversityLinks(actions, u);
   card.append(actions);
   return card;
 }
@@ -138,6 +137,37 @@ function appendFacts(card, ref) {
     list.append(element("dt", name), element("dd", value));
   card.append(list);
 }
+function appendUniversityLinks(actions, u, alreadyLinked = null) {
+  const evidence = u.applicationInformationEvidence;
+  const label =
+    evidence === "homepage_application_link"
+      ? "Find Apply on the official homepage"
+      : evidence === "indexed_official_page"
+        ? "Official application information (indexed page)"
+        : "Official application information";
+  const application = safeLink(label, u.applicationInformation);
+  if (application && application.href !== alreadyLinked)
+    actions.append(application);
+  const site = safeLink("Official university website", u.website);
+  if (site && site.href !== application?.href && site.href !== alreadyLinked)
+    actions.append(site);
+  if (evidence === "official_page_unconfirmed")
+    actions.append(
+      element(
+        "p",
+        "Dedicated application page not independently confirmed; start with the university website.",
+        "directory-note",
+      ),
+    );
+  else if (evidence === "indexed_official_page")
+    actions.append(
+      element(
+        "p",
+        "Official page located in search; verify that the link and current instructions are available.",
+        "directory-note",
+      ),
+    );
+}
 function sourceActions(ref, u) {
   const actions = element("div", null, "directory-actions");
   const source = safeLink(
@@ -147,8 +177,7 @@ function sourceActions(ref, u) {
     ref.source,
   );
   if (source) actions.append(source);
-  const site = safeLink("Official university website", u.website);
-  if (site) actions.append(site);
+  appendUniversityLinks(actions, u, source?.href);
   return actions;
 }
 function setShortlistButton(button, ref) {
@@ -272,6 +301,19 @@ function downloadShortlist() {
       ...programmeFacts(ref).map(([name, value]) => name + ": " + value),
     );
     if (ref.source) lines.push("Programme source: " + ref.source);
+    if (u.applicationInformation)
+      lines.push(
+        "Application information: " + u.applicationInformation,
+        "Link evidence: " +
+          (u.applicationInformationEvidence === "opened_official_page"
+            ? "official page retrieved"
+            : u.applicationInformationEvidence === "indexed_official_page"
+              ? "official indexed page — check availability"
+              : "official homepage Apply link") +
+          " (checked " +
+          u.applicationInformationChecked +
+          ")",
+      );
     if (u.website) lines.push("Official university: " + u.website);
     lines.push(
       "[ ] Confirm current intake, entry conditions and application deadline.",

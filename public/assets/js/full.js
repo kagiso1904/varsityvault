@@ -1690,7 +1690,7 @@ function qualificationInformation(o, demoOffering = false) {
       .filter(Boolean),
     profileUrl =
       "/learner/university.html?id=" + encodeURIComponent(o.UNIVERSITY_ID),
-    source = safeHttps(config.source),
+    source = safeHttps(o.officialSource),
     website = safeHttps(university?.WEBSITE),
     subjectName = (code) => subjectDescription(code),
     individual = [
@@ -2117,7 +2117,7 @@ async function comparisonPage() {
         response.comparisons
           .map((a) => {
             const offered = a.offering;
-            const source = safeHttps(offered.config.source);
+            const source = safeHttps(offered.officialSource);
             const status = a.planningOutcome
               ? a.planningOutcome === "meets_configured_minimum"
                 ? "Meets configured planning minimum"
@@ -3973,10 +3973,10 @@ async function directory() {
                     </td>
                     <td>
                       ${
-                        item.config.source
+                        item.officialSource
                           ? /* HTML */ `
                               <a
-                                href="${esc(safeHttps(item.config.source))}"
+                                href="${esc(safeHttps(item.officialSource))}"
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
@@ -5377,6 +5377,9 @@ async function offeringAdmin() {
               <label>
                 Score method
                 <select name="scoringMode">
+                  <option value="">
+                    Not confirmed — choose the actual method
+                  </option>
                   <option value="standard">Standard six-subject APS</option>
                   <option value="BANDS">Custom points bands</option>
                   <option value="RAW">Percentage total / average</option>
@@ -5485,8 +5488,8 @@ async function offeringAdmin() {
                 Official programme source
                 <input name="source" type="url" placeholder="https://" /><span
                   class="form-help"
-                  >Use the exact official programme source for a 2028
-                  attestation.</span
+                  >Use the exact public HTTPS programme source on the
+                  university’s approved domain for a 2028 attestation.</span
                 >
               </label>
               <label class="search">
@@ -5562,6 +5565,7 @@ async function offeringAdmin() {
       "minScore",
       "source",
       "confirmedStudyModeIds",
+      "scoringMode",
     ])
       form.elements.namedItem(field).required = verify;
     document.querySelector("#offering-submit").textContent = verify
@@ -5576,8 +5580,10 @@ async function offeringAdmin() {
   syncVerification();
 
   const syncScoring = () => {
-    document.querySelector("#custom-scoring").hidden =
-      form.elements.scoringMode.value === "standard";
+    document.querySelector("#custom-scoring").hidden = ![
+      "BANDS",
+      "RAW",
+    ].includes(form.elements.scoringMode.value);
   };
   const library = document.createElement("section");
   library.className = "panel";
@@ -5722,31 +5728,30 @@ async function offeringAdmin() {
         );
       return { group: Number(row[0]), code: row[1], minimum: Number(row[2]) };
     });
-    b.scoring =
-      b.scoringMode === "standard"
-        ? null
-        : {
-            mode: b.scoringMode,
-            count: Number(b.scoreCount),
-            divisor: Number(b.scoreDivisor),
-            floor: Number(b.scoreFloor),
-            label: b.scoreLabel,
-            bands: lines(b.scoreBands).map((row) => {
-              if (row.length !== 3)
-                throw new Error("Each band needs lower, upper and points.");
-              return row.map(Number);
-            }),
-            exclude: [...form.elements.scoreExclude.selectedOptions].map(
-              (o) => o.value,
-            ),
-            overrides: lines(b.scoreWeights).map((row) => {
-              if (row.length !== 2)
-                throw new Error(
-                  "Each weighting needs subject code and multiplier.",
-                );
-              return { codes: [row[0]], weight: Number(row[1]) };
-            }),
-          };
+    b.scoring = !["BANDS", "RAW"].includes(b.scoringMode)
+      ? null
+      : {
+          mode: b.scoringMode,
+          count: Number(b.scoreCount),
+          divisor: Number(b.scoreDivisor),
+          floor: Number(b.scoreFloor),
+          label: b.scoreLabel,
+          bands: lines(b.scoreBands).map((row) => {
+            if (row.length !== 3)
+              throw new Error("Each band needs lower, upper and points.");
+            return row.map(Number);
+          }),
+          exclude: [...form.elements.scoreExclude.selectedOptions].map(
+            (o) => o.value,
+          ),
+          overrides: lines(b.scoreWeights).map((row) => {
+            if (row.length !== 2)
+              throw new Error(
+                "Each weighting needs subject code and multiplier.",
+              );
+            return { codes: [row[0]], weight: Number(row[1]) };
+          }),
+        };
     b.verified = form.elements.namedItem("verified").checked;
     return b;
   };
@@ -5820,7 +5825,12 @@ async function offeringAdmin() {
             : "",
         active: item.config.active === false ? "no" : "yes",
         deliveryCampusNote: item.config.deliveryCampusNote || "",
-        scoringMode: item.config.scoring?.mode || "standard",
+        scoringMode:
+          item.config.scoring?.mode ||
+          item.config.scoringModeDraft ||
+          (item.config.scoringMethodBasis === "standard_six_subject_aps"
+            ? "standard"
+            : ""),
         scoreLabel: item.config.scoring?.label || "Academic score",
         scoreCount: item.config.scoring?.count || 6,
         scoreDivisor: item.config.scoring?.divisor || 1,
@@ -5878,7 +5888,7 @@ async function offeringAdmin() {
       for (const option of form.elements.namedItem("requiredCodes").options)
         option.selected = required.has(option.value);
       form.elements.namedItem("verified").checked = false; // require a fresh attestation on every edit
-      const source = safeHttps(item.config.source);
+      const source = safeHttps(item.officialSource);
       document.querySelector("#source-review-context").innerHTML =
         `<h3>${esc(item.qualification)}</h3><p><strong>${esc(admissionEvidenceLabel(item.config, item.APPLICATION_CLOSING_DATE))}</strong></p>
         ${item.config.sourceEdition ? "<p>Reference: " + esc(item.config.sourceEdition) + "</p>" : ""}

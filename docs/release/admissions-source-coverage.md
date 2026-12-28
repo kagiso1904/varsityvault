@@ -79,4 +79,6 @@ For each programme and intended intake:
 The current integration deliberately leaves registration/uploads disabled and
 does not activate any bundled projection as a real 2028 offer.
 
-The public catalogue separately includes 3 reviewed WSU programme-page references (263 total), with 223 allowed official-domain source links; the 40 earlier references with unavailable or unapproved source domains continue to direct learners to the institution website. The page check establishes published facts, not an intake-specific requirement. It creates zero scoring policies or learner records.
+The public catalogue separately includes 3 reviewed WSU programme-page references (263 total), with 233 allowed official-domain source links; the 30 earlier references with unavailable or unapproved source domains continue to direct learners to the institution website. The page check establishes published facts, not an intake-specific requirement. It creates zero scoring policies or learner records.
+
+Official application information links were independently researched for all 26 university profiles. Evidence is recorded per institution: 22 pages retrieved, 2 official search-indexed pages whose direct retrieval was unavailable (CPUT, UNIVEN), UJ homepage Apply link, and UP dedicated page not established. The website remains available for every institution. The verified Stellenbosch legacy domain redirects to su.ac.za; the official-domain allowlist includes that exact alias, adding ten valid earlier programme links without accepting unrelated domains.

@@ -11,7 +11,7 @@ institutional rules for the private records workspace are being established.
 - 26 university profiles; 260 bundled non-exhaustive programme references
   plus three separately source-checked WSU programme-page references.
 - Search by university, province, qualification and known programme code;
-  filter school-leaver and tertiary progression routes.
+  filter school-leaver and tertiary progression routes. Each institution has its official website link; application-information links additionally distinguish retrieved pages, indexed pages and homepage-only fallback.
 - Compare up to three public programme references and download a checklist
   of facts, questions and official links. Choices are in page memory only.
 - No account, mark entry, document uploads, submissions, official eligibility
@@ -39,6 +39,10 @@ relevant experience. The finder does not calculate eligibility against that
 route. The programme pages do not establish exact 2028 dates, current
 study modes or availability. These additional facts are a public-only
 source record; they are not newly activated academic policies.
+
+## Application information source coverage
+
+Reference-link review on 28 December 2026 found 22 directly retrieved official university application-information pages, two indexed official pages (CPUT, UNIVEN; direct content retrieval unavailable), and UJ's official homepage Apply link. A dedicated UP application-information page could not be independently established; its university website remains the fallback. The exact URLs and evidence labels are in [the public application-source inventory](../../config/universities/public-application-sources.json). Website research does not establish that any 2028 application is open, accepts the learner or supports a particular study mode. Use the institution's current published instructions.
 
 ## Build and verify locally
 

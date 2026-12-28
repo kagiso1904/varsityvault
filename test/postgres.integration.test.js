@@ -90,6 +90,7 @@ test(
         assert.equal(config.documentUploads, false);
         assert.equal((await get("/api/registration-schools")).status, 403);
         assert.equal((await get("/api/me")).status, 401);
+        assert.equal((await get("/api/catalog")).status, 401);
         for (const path of [
           "/api/auth/register",
           "/api/documents",
@@ -298,7 +299,8 @@ test(
               ...draft,
               verified: true,
               minScore: 18,
-              source: "https://university.example/2028",
+              source: academic.universities[0].WEBSITE,
+              scoringMode: "standard",
               openingDate: "2027-04-01",
               closingDate: "2027-09-30",
               confirmedStudyModeIds: [

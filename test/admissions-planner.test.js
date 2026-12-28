@@ -44,6 +44,8 @@ const source = {
   sourceAcademicYear: 2028,
   approvalBasis: "manual_source_attestation",
   calendarBasis: "official_source",
+  sourceDomainBasis: "official_university_domain",
+  scoringMethodBasis: "standard_six_subject_aps",
   sourceClosingDate: close,
   sourceOpeningDate: "2027-04-01",
   openingDate: "2027-04-01",
@@ -82,6 +84,14 @@ test("projection can inform planning but never qualify; explicit current staff a
   assert.equal(result.planningOutcome, "meets_configured_minimum");
   assert.equal(assessSubjects(records(80), null, source).eligible, true);
   assert.equal(hasCurrentAdmissionSource(source, null), false);
+  assert.equal(
+    hasCurrentAdmissionSource({ ...source, sourceDomainBasis: null }),
+    false,
+  );
+  assert.equal(
+    hasCurrentAdmissionSource({ ...source, scoringMethodBasis: null }),
+    false,
+  );
   assert.equal(
     hasCurrentAdmissionSource({ ...source, sourceClosingDate: "2027-02-31" }),
     false,
@@ -331,6 +341,19 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     verifiedDocumentCount: 1,
     applicationCount: 0,
   });
+  assert.equal((await get("/api/catalog")).status, 401);
+  for (const cookie of [teacherCookie, ownCookie]) {
+    const catalogue = await (await get("/api/catalog", cookie)).json();
+    assert.deepEqual(
+      catalogue.schools.map((r) => String(r.SCHOOL_ID)),
+      [String(school.SCHOOL_ID)],
+    );
+    assert.ok(catalogue.schools.every((row) => !("EMIS_NUMBER" in row)));
+  }
+  assert.equal(
+    (await (await get("/api/catalog", adminCookie)).json()).schools.length,
+    2,
+  );
   const queue = await get("/api/dashboard/summary", adminCookie);
   assert.equal(queue.status, 200, await queue.clone().text());
   assert.equal(
@@ -386,6 +409,8 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
   assert.equal(compared.comparisons.length, 2);
   assert.equal(compared.comparisons[0].total, 36);
   assert.equal(compared.comparisons[0].eligible, false);
+  assert.equal(compared.comparisons[0].offering.officialSource, null);
+  assert.equal(compared.comparisons[0].offering.config.source, null);
   assert.equal(
     compared.comparisons[0].planningOutcome,
     "meets_configured_minimum",
@@ -477,22 +502,40 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     ).status,
     400,
   );
-  const attestation = await writeOffering(endpoint, "PATCH", {
+  const approvedSourceFixture = {
     ...draft,
     verified: true,
-    source: "https://university.example/2028",
+    source: university.WEBSITE,
     minScore: 18,
     openingDate: "2027-04-01",
     closingDate: close,
     confirmedStudyModeIds: [Number(fullTime.STUDY_MODE_ID)],
     deliveryCampusNote: "Verified test campus",
-  });
+    scoringMode: "standard",
+  };
+  // Same complete payload with unapproved domain, credential query or absent score mode is rejected.
+  for (const invalid of [
+    { ...approvedSourceFixture, source: "https://university.example/2028" },
+    {
+      ...approvedSourceFixture,
+      source: university.WEBSITE + "?token=synthetic",
+    },
+    { ...approvedSourceFixture, scoringMode: "" },
+  ])
+    assert.equal((await writeOffering(endpoint, "PATCH", invalid)).status, 400);
+  const attestation = await writeOffering(
+    endpoint,
+    "PATCH",
+    approvedSourceFixture,
+  );
   assert.equal(attestation.status, 200, await attestation.clone().text());
   const reviewed = JSON.parse(
     (await db.list("security.Policies", { UNI_QUAL_ID: createdId }))[0].PAYLOAD,
   );
   assert.equal(reviewed.closingTimeBasis, "not_published");
   assert.equal(reviewed.sourceClosingTime, null);
+  assert.equal(reviewed.sourceDomainBasis, "official_university_domain");
+  assert.equal(reviewed.scoringMethodBasis, "standard_six_subject_aps");
   assert.deepEqual(reviewed.confirmedStudyModes, [
     { id: Number(fullTime.STUDY_MODE_ID), label: "Full-time" },
   ]);
@@ -538,10 +581,7 @@ test("school-scoped summary rejects unauthorized and cross-school requests, and 
     .toISOString()
     .slice(0, 10);
   const openReview = await writeOffering(endpoint, "PATCH", {
-    ...draft,
-    verified: true,
-    source: "https://university.example/2028",
-    minScore: 18,
+    ...approvedSourceFixture,
     openingDate: openDay,
     closingDate: closeDay,
     confirmedStudyModeIds: [Number(fullTime.STUDY_MODE_ID)],
@@ -647,6 +687,7 @@ test("bundled catalogue reload preserves current staff-attested data", async (t)
     sourceClosingDate: close,
     calendarBasis: "official_source",
     approvalBasis: "manual_source_attestation",
+    scoringMethodBasis: "configured_policy",
     minScore: 31,
   };
   await db.update(
@@ -718,6 +759,35 @@ test("public catalogue uses 26 bundled university profiles, 260 bundled and 3 in
         u.name !== "Synthetic test school" && u.website.startsWith("https://"),
     ),
   );
+  const linked = directory.universities.filter((u) => u.applicationInformation);
+  assert.equal(linked.length, 25);
+  assert.equal(
+    directory.universities.filter(
+      (u) => u.applicationInformationEvidence === "opened_official_page",
+    ).length,
+    22,
+  );
+  assert.equal(
+    directory.universities.filter(
+      (u) => u.applicationInformationEvidence === "indexed_official_page",
+    ).length,
+    2,
+  );
+  assert.equal(
+    directory.universities.find((u) => u.name === "University of Pretoria")
+      .applicationInformation,
+    null,
+  );
+  assert.match(
+    directory.universities.find((u) => u.name === "Stellenbosch University")
+      .applicationInformation,
+    /^https:\/\/www\.su\.ac\.za\//,
+  );
+  assert.match(
+    directory.universities.find((u) => u.name === "Walter Sisulu University")
+      .applicationInformation,
+    /^https:\/\/www\.waltersisulu\.ac\.za\//,
+  );
   const programmes = await (await get("/api/public-programmes")).json();
   assert.equal(programmes.count, 263);
   assert.equal(programmes.bundledCount, 260);
@@ -755,6 +825,7 @@ test("public catalogue uses 26 bundled university profiles, 260 bundled and 3 in
     ),
   );
   assert.equal((await get("/api/offerings")).status, 401);
+  assert.equal((await get("/api/catalog")).status, 401);
   assert.match(
     await (await get("/universities.html")).text(),
     /No account needed to\s+explore/,
@@ -993,4 +1064,34 @@ test("login limits distributed account guessing and password spraying without st
   assert.equal((await login("spray@example.test", ip)).status, 429);
   const rows = await db.list("security.LoginAttempts");
   assert.ok(rows.every((row) => /^[a-f0-9]{64}$/.test(row.ATTEMPT_KEY)));
+});
+
+test("official source allowlist handles verified aliases, rejects lookalikes, credentials and nonmatching institutions", async () => {
+  const { officialUniversitySource } =
+    await import("../server/public-directory.js");
+  assert.ok(
+    officialUniversitySource(
+      "https://www.waltersisulu.ac.za/programme",
+      "Walter Sisulu University",
+    ),
+  );
+  assert.ok(
+    officialUniversitySource(
+      "https://www.su.ac.za/en/apply",
+      "Stellenbosch University",
+    ),
+  );
+  for (const invalid of [
+    "https://www.wsu.ac.za.example.test/",
+    "https://www.up.ac.za/test",
+    "http://wsu.ac.za/test",
+    "https://user:password@wsu.ac.za",
+    "https://wsu.ac.za/test?token=abc",
+    "https://wsu.ac.za:444/test",
+  ])
+    assert.equal(
+      officialUniversitySource(invalid, "Walter Sisulu University"),
+      null,
+      invalid,
+    );
 });

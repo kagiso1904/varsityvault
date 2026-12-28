@@ -1,7 +1,10 @@
 // Read-only coverage report for bundled academic sources; no database access.
 import { admissionProfiles } from "../server/admissions-import.js";
 import { hasCurrentAdmissionSource } from "../shared/scoring/provenance.js";
-import { publicProgrammeReferences } from "../server/public-directory.js";
+import {
+  publicDirectory,
+  publicProgrammeReferences,
+} from "../server/public-directory.js";
 const counts = (rows, get) => {
   const result = {};
   for (const row of rows) {
@@ -69,6 +72,10 @@ console.log(
       recordedConfirmedStudyModes: admissionProfiles.filter(
         (row) => row.config.confirmedStudyModes?.length,
       ).length,
+      universityApplicationInformationEvidence: counts(
+        publicDirectory().universities,
+        (row) => row.applicationInformationEvidence,
+      ),
       publicReferences: publicReferences.length,
       publicReferenceEntryRoutes: counts(
         publicReferences,

@@ -72,7 +72,7 @@ export function planningChecklist(comparisons) {
             ? " at " + line(config.closingTime) + " SAST"
             : " (closing time not published; contact university)"
           : ""),
-      "Linked source: " + source(config.source),
+      "Linked source: " + source(offering.officialSource),
       "Study modes: " +
         (current
           ? config.confirmedStudyModes

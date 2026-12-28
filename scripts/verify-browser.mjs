@@ -552,7 +552,8 @@ try {
     await ap.locator("#offering-form").evaluate((form) => form.checkValidity()),
     false,
   );
-  await ap.locator('input[name="source"]').fill("https://example.test/2028");
+  await ap.locator('input[name="source"]').fill(university.WEBSITE);
+  await ap.locator('select[name="scoringMode"]').selectOption("standard");
   await ap
     .locator('input[name="openingDate"]')
     .fill(new Date(Date.now() - 86400000).toISOString().slice(0, 10));

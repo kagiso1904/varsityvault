@@ -70,6 +70,16 @@ try {
   await page.locator(".directory-card").nth(11).waitFor();
   await page.locator("#directory-query").fill("WSU");
   assert.equal(await page.locator(".directory-card").count(), 1);
+  const applyLink = page
+    .locator(".directory-card")
+    .getByRole("link", {
+      name: "Official application information",
+      exact: true,
+    });
+  assert.match(
+    await applyLink.getAttribute("href"),
+    /waltersisulu\.ac\.za.*how-to-apply-the-process/,
+  );
   await page.locator(".directory-card button").click();
   await page.locator("#directory-route").selectOption("tertiary_progression");
   assert.equal(await page.locator(".directory-card").count(), 1);
@@ -119,6 +129,10 @@ try {
   assert.match(contents, /Not an admission result or submission/);
   assert.match(contents, /Tertiary progression/);
   assert.match(contents, /waltersisulu\.ac\.za/);
+  assert.match(
+    contents,
+    /Application information: https:\/\/www\.waltersisulu\.ac\.za/,
+  );
   assert.equal(
     await page.evaluate(() => localStorage.length + sessionStorage.length),
     0,

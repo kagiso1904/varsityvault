@@ -18,7 +18,23 @@ const reviewedProgrammeSources = JSON.parse(
     ),
   ),
 );
+const applicationSources = JSON.parse(
+  readFileSync(
+    new URL(
+      "../config/universities/public-application-sources.json",
+      import.meta.url,
+    ),
+  ),
+);
+const applicationByName = new Map(
+  applicationSources.map((source) => [source.university, source]),
+);
 const registerByName = new Map(register.map((row) => [row.name, row]));
+const officialDomainAliases = {
+  "wsu.ac.za": ["waltersisulu.ac.za"],
+  // Confirmed the legacy sun.ac.za homepage redirected to su.ac.za on 2026-12-28.
+  "sun.ac.za": ["su.ac.za"],
+};
 const officialSource = (value, host) => {
   try {
     const url = new URL(value);
@@ -26,9 +42,13 @@ const officialSource = (value, host) => {
     return url.protocol === "https:" &&
       !url.username &&
       !url.password &&
-      // WSU maintains both official institutional domains. No other domain alias
-      // is assumed from an arbitrary stored URL.
-      [host, ...(host === "wsu.ac.za" ? ["waltersisulu.ac.za"] : [])].some(
+      !url.port &&
+      ![...url.searchParams.keys()].some((key) =>
+        /^(token|access_token|auth|authorization|signature|sig|key|api_key|password|credential|x-amz-signature)$/i.test(
+          key,
+        ),
+      ) &&
+      [host, ...(officialDomainAliases[host] || [])].some(
         (approved) => domain === approved || domain.endsWith("." + approved),
       )
       ? url.href
@@ -37,10 +57,45 @@ const officialSource = (value, host) => {
     return null;
   }
 };
+export function officialUniversitySource(value, universityName) {
+  const name = String(universityName || "")
+    .trim()
+    .toLowerCase();
+  const entry = universityLocationDirectory.find(
+    (u) =>
+      u.name.toLowerCase() === name ||
+      u.aliases?.some((alias) => alias.toLowerCase() === name),
+  );
+  return entry ? officialSource(value, entry.host) : null;
+}
 
 export function publicDirectory() {
   const universities = universityLocationDirectory.map((entry) => {
     const policy = registerByName.get(entry.name);
+    const applicationRecord = applicationByName.get(entry.name);
+    if (
+      !applicationRecord ||
+      ![
+        "opened_official_page",
+        "indexed_official_page",
+        "homepage_application_link",
+        "official_page_unconfirmed",
+      ].includes(applicationRecord.evidence)
+    )
+      throw new Error(
+        "Missing or invalid application source evidence: " + entry.name,
+      );
+    const applicationInformation = officialSource(
+      applicationRecord.applicationInformation,
+      entry.host,
+    );
+    if (
+      (applicationRecord.evidence === "official_page_unconfirmed") !==
+      !applicationInformation
+    )
+      throw new Error(
+        "Official application information URL not confirmed: " + entry.name,
+      );
     return {
       id: policy?.id || entry.host,
       shortName: policy?.short || "",
@@ -53,6 +108,9 @@ export function publicDirectory() {
         province,
       })),
       website: officialSource(entry.source, entry.host),
+      applicationInformation,
+      applicationInformationEvidence: applicationRecord.evidence,
+      applicationInformationChecked: applicationRecord.checked,
     };
   });
   return { intake: 2028, count: universities.length, universities };
