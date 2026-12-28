@@ -26,6 +26,13 @@ explicit evidence-verification process; representatives cannot access
 pre-screening learner identity or evidence. No public registration or uploads
 were enabled. No data is sent to a university portal. A private internal
 application does not establish an external submission, admission or offer.
+The existing school workflow begins with Grade 11, then provisional and final
+review. If later Grade 12 Final (NSC) marks are already saved, a new internal
+Grade-11 application is refused (even for an incomplete newer record), earlier
+comparisons are marked historical, and the learner is directed to the
+institution's official application process. Existing tracker records remain.
+Direct final-NSC initial or other tertiary entry decision workflows require
+separate institution-approved rules and are not invented here.
 
 ## Verified source coverage, and what is still missing
 
@@ -54,9 +61,9 @@ inventing criteria or dates.
 | Check | Result |
 | --- | --- |
 | Tests | 45/45 with a fresh isolated PostgreSQL 17.12 `_test` database; all synthetic records local only. |
-| Full local browser | Guest discovery, mobile journey, learner comparison, private drafts, exact already-applied readiness beyond tracker page one, teacher guidance, evidence boundaries, staff source review, an explicitly confirmed internal application and optional administrator MFA covered. |
+| Full local browser | Guest discovery, mobile journey, learner comparison, private drafts, exact already-applied readiness beyond tracker page one, stale earlier-grade submit rejected after a later final NSC record, teacher guidance, evidence boundaries, staff source review, an explicitly confirmed internal application and optional administrator MFA covered. |
 | Static local browser | Search, source labels, narrow-screen shortlist, exact shared-reference links, malformed link recovery and downloadable public checklist; no API calls, real account or external network data requests. |
-| Accessibility | Twenty-six full-app states and four static states, strict local axe-core WCAG 2.1 AA checks, zero reported findings. Viewport-fit assertions, keyboard/focus checks and representative screenshots supplement automation; not a WCAG certification. |
+| Accessibility | Twenty-eight full-app states and four static states, strict local axe-core WCAG 2.1 AA checks, zero reported findings. Viewport-fit assertions, keyboard/focus checks and representative screenshots supplement automation; not a WCAG certification. |
 | Dependency advisory | `npm audit --omit=dev --json` returned zero reported vulnerabilities across the 80 reported production dependencies on 28 December 2026. Not a penetration test or future guarantee. |
 | No demos | Archived former browser-only demo assets outside public path; old requests return 404. Sample import refuses production and requires a dedicated `_test` or `_sample` database. |
 | Source/DB safety | No schema, migrations, hosting plan or production settings changes; no live DB inspected. |

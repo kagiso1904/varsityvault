@@ -2154,7 +2154,7 @@ async function comparisonPage() {
       reviewed = response.comparisons;
       exportButton.disabled = !Array.isArray(reviewed) || !reviewed.length;
       compareResult.innerHTML =
-        `<h2 id="comparison-results-heading" tabindex="-1">Your comparison</h2><p class="muted"><strong>${esc(response.exam)}</strong> · ${esc(response.resultStatus)}. Each score follows that programme’s own calculation scale.</p><div class="comparison-grid">` +
+        `<h2 id="comparison-results-heading" tabindex="-1">Your comparison</h2><p class="muted"><strong>${esc(response.exam)}</strong> · ${esc(response.resultStatus)}. Each score follows that programme’s own calculation scale.</p>${response.initialApplicationRoute === "official_final_nsc" && response.exam !== "Grade 12 Final (NSC)" ? '<p class="notice">You have saved Grade 12 Final (NSC) results. This selected earlier examination is for historical planning only; use your final results and the official university application process for a new application.</p>' : ""}<div class="comparison-grid">` +
         response.comparisons
           .map((a) => {
             const offered = a.offering;
@@ -2244,7 +2244,7 @@ async function requirements() {
           <ol class="application-steps" aria-label="Application steps">
             <li data-wizard-indicator="1">1. University and results</li>
             <li data-wizard-indicator="2">2. Choose programme</li>
-            <li data-wizard-indicator="3">3. Review and apply</li>
+            <li data-wizard-indicator="3">3. Review next steps</li>
           </ol>
           <div class="fields" id="wizard-context">
             <label>
@@ -2369,8 +2369,11 @@ async function requirements() {
     const grade11 = catalog.examTypes.find(
         (item) => item.EXAM_TYPE_NAME === "Grade 11 Final",
       ),
+      selectedExamName = catalog.examTypes.find(
+        (item) => Number(item.EXAM_TYPE_ID) === examId,
+      )?.EXAM_TYPE_NAME,
       isApplicationMilestone =
-        !grade11 ||
+        !!grade11 &&
         String(document.querySelector("#exam").value) ===
           String(grade11.EXAM_TYPE_ID),
       requiredDocs = catalog.documentTypes.filter((item) =>
@@ -2387,8 +2390,14 @@ async function requirements() {
       closingDate = String(o?.APPLICATION_CLOSING_DATE || "").slice(0, 10),
       deadlineOpen = o?.availability === "Open",
       alreadyApplied = !!o && assessment.alreadyApplied === true,
+      internalGrade11Route =
+        assessment.initialApplicationRoute === "grade11_school_workflow",
+      finalNscRoute =
+        assessment.initialApplicationRoute === "official_final_nsc",
       applicationStateKnown =
-        !o || typeof assessment.alreadyApplied === "boolean",
+        !o ||
+        (typeof assessment.alreadyApplied === "boolean" &&
+          (internalGrade11Route || finalNscRoute)),
       availableStudyModes =
         o && hasCurrentAdmissionSource(o.config, o.APPLICATION_CLOSING_DATE)
           ? matchingStudyModes(o.config, catalog.studyModes || [])
@@ -2400,6 +2409,7 @@ async function requirements() {
         !missingDocs.length &&
         learnerRecordsLoaded &&
         applicationStateKnown &&
+        internalGrade11Route &&
         deadlineOpen &&
         studyModesAvailable &&
         !alreadyApplied;
@@ -2480,6 +2490,10 @@ async function requirements() {
       <div class="split">
         <section>
           <h2>${esc(assessment.metric)}</h2>
+          <p class="muted">
+            Examination: ${esc(selectedExamName || "not confirmed")}
+          </p>
+          ${finalNscRoute && selectedExamName !== "Grade 12 Final (NSC)" ? '<p class="notice">This earlier examination is shown as a historical comparison. Saved final NSC results are newer; they cannot be replaced by this earlier score for a new application.</p>' : ""}
           <div class="score">
             ${assessment.total === null ? "Not calculated" : assessment.total}
           </div>
@@ -2520,137 +2534,186 @@ async function requirements() {
                   ${qualificationInformation(o, demoOffering)}
                   <div class="apply-panel">
                     <span class="section-kicker">Your next step</span>
-                    <h3>Apply for ${esc(o.qualification)}</h3>
-                    <p>
-                      Record an internal Varsity Vault application here when the
-                      official requirements are reviewed. Grade 11 Final results
-                      are checked, then your teacher and the assigned university
-                      representative review it. This is not submission to an
-                      external university portal.
-                    </p>
-                    ${readiness}${
-                      grade11 && !isApplicationMilestone
+                    ${
+                      finalNscRoute
                         ? /* HTML */ `
+                            <h3>Apply through the university</h3>
+                            <p class="notice">
+                              Grade 12 Final (NSC) results are already recorded.
+                              Varsity Vault's new internal application workflow
+                              starts with Grade 11 and then provisional
+                              screening. It does not yet support direct
+                              final-NSC applications.
+                            </p>
+                            <p>
+                              For a new application, review your final NSC
+                              results and use the official university process.
+                              If you recorded an internal application earlier,
+                              continue it in My Applications.
+                            </p>
+                            ${alreadyApplied ? '<p class="notice">You already recorded an internal application for this programme in 2028. It stays in your tracker.</p>' : ""}
                             <div class="actions">
-                              <button
-                                type="button"
-                                class="secondary"
-                                id="review-grade11"
+                              <a
+                                class="button-link secondary"
+                                href="/universities.html"
+                                >Find official application information</a
                               >
-                                Review Grade 11 eligibility
-                              </button>
+                              <a
+                                class="button-link secondary"
+                                href="/learner/applications.html"
+                                >My Applications</a
+                              >
+                              <a
+                                class="button-link secondary"
+                                href="/learner/compare.html"
+                                >Compare saved results</a
+                              >
                             </div>
                           `
-                        : ""
-                    }${
-                      assessment.eligible && isApplicationMilestone
-                        ? /* HTML */ `
-                            ${
-                              studyModesAvailable
+                        : /* HTML */ `
+                            <h3>Apply for ${esc(o.qualification)}</h3>
+                            <p>
+                              Record an internal Varsity Vault application here
+                              when the official requirements are reviewed. Grade
+                              11 Final results are checked, then your teacher
+                              and the assigned university representative review
+                              it. This is not submission to an external
+                              university portal.
+                            </p>
+                            ${readiness}${
+                              grade11 && !isApplicationMilestone
                                 ? /* HTML */ `
-                                    <label>
-                                      Study mode
-                                      <select id="study-mode" required>
-                                        <option value="" selected disabled>
-                                          Choose a study mode
-                                        </option>
-                                        ${select(availableStudyModes, "STUDY_MODE_ID", "STUDY_MODE_NAME")}
-                                      </select>
-                                    </label>
-                                  `
-                                : /* HTML */ `
-                                    <div class="notice" role="status">
-                                      <strong
-                                        >Study modes are not confirmed for this
-                                        programme</strong
+                                    <div class="actions">
+                                      <button
+                                        type="button"
+                                        class="secondary"
+                                        id="review-grade11"
                                       >
-                                      <p>
-                                        Check the official programme source or
-                                        ask your institution to review its
-                                        actual study modes. Internal
-                                        applications cannot be recorded using an
-                                        assumed mode.
-                                      </p>
+                                        Review Grade 11 eligibility
+                                      </button>
                                     </div>
                                   `
-                            }
-                            <div class="actions">
-                              ${
-                                ready && studyModesAvailable
-                                  ? /* HTML */ `
-                                      <label class="application-confirmation">
-                                        <span>
-                                          <input
-                                            id="application-confirm"
-                                            type="checkbox"
-                                          />
-                                          I checked the programme requirements
-                                          and my supporting documents.
-                                        </span>
-                                      </label>
-                                      <button id="apply" type="button">
-                                        Record internal application
+                                : ""
+                            }${
+                              assessment.eligible && isApplicationMilestone
+                                ? /* HTML */ `
+                                    ${
+                                      studyModesAvailable
+                                        ? /* HTML */ `
+                                            <label>
+                                              Study mode
+                                              <select id="study-mode" required>
+                                                <option
+                                                  value=""
+                                                  selected
+                                                  disabled
+                                                >
+                                                  Choose a study mode
+                                                </option>
+                                                ${select(availableStudyModes, "STUDY_MODE_ID", "STUDY_MODE_NAME")}
+                                              </select>
+                                            </label>
+                                          `
+                                        : /* HTML */ `
+                                            <div class="notice" role="status">
+                                              <strong
+                                                >Study modes are not confirmed
+                                                for this programme</strong
+                                              >
+                                              <p>
+                                                Check the official programme
+                                                source or ask your institution
+                                                to review its actual study
+                                                modes. Internal applications
+                                                cannot be recorded using an
+                                                assumed mode.
+                                              </p>
+                                            </div>
+                                          `
+                                    }
+                                    <div class="actions">
+                                      ${
+                                        ready && studyModesAvailable
+                                          ? /* HTML */ `
+                                              <label
+                                                class="application-confirmation"
+                                              >
+                                                <span>
+                                                  <input
+                                                    id="application-confirm"
+                                                    type="checkbox"
+                                                  />
+                                                  I checked the programme
+                                                  requirements and my supporting
+                                                  documents.
+                                                </span>
+                                              </label>
+                                              <button id="apply" type="button">
+                                                Record internal application
+                                                <i
+                                                  data-lucide="arrow-right"
+                                                  aria-hidden="true"
+                                                ></i>
+                                              </button>
+                                            `
+                                          : !studyModesAvailable
+                                            ? ""
+                                            : /* HTML */ `
+                                                <a
+                                                  class="button-link secondary"
+                                                  href="/learner/results.html"
+                                                >
+                                                  Review my results
+                                                  <i
+                                                    data-lucide="arrow-right"
+                                                    aria-hidden="true"
+                                                  ></i>
+                                                </a>
+                                                <a
+                                                  class="button-link secondary"
+                                                  href="/learner/documents.html"
+                                                >
+                                                  Prepare documents
+                                                  <i
+                                                    data-lucide="arrow-right"
+                                                    aria-hidden="true"
+                                                  ></i>
+                                                </a>
+                                              `
+                                      }
+                                    </div>
+                                  `
+                                : /* HTML */ `
+                                    <p class="muted">
+                                      Complete the checklist above before
+                                      submitting. Applications are assessed
+                                      against staff-reviewed requirements and
+                                      your Grade 11 Final results.
+                                    </p>
+                                    <div class="actions">
+                                      <a
+                                        class="button-link"
+                                        href="/learner/results.html"
+                                      >
+                                        Review my results
                                         <i
                                           data-lucide="arrow-right"
                                           aria-hidden="true"
                                         ></i>
-                                      </button>
-                                    `
-                                  : !studyModesAvailable
-                                    ? ""
-                                    : /* HTML */ `
-                                        <a
-                                          class="button-link secondary"
-                                          href="/learner/results.html"
-                                        >
-                                          Review my results
-                                          <i
-                                            data-lucide="arrow-right"
-                                            aria-hidden="true"
-                                          ></i>
-                                        </a>
-                                        <a
-                                          class="button-link secondary"
-                                          href="/learner/documents.html"
-                                        >
-                                          Prepare documents
-                                          <i
-                                            data-lucide="arrow-right"
-                                            aria-hidden="true"
-                                          ></i>
-                                        </a>
-                                      `
-                              }
-                            </div>
-                          `
-                        : /* HTML */ `
-                            <p class="muted">
-                              Complete the checklist above before submitting.
-                              Applications are assessed against staff-reviewed
-                              requirements and your Grade 11 Final results.
-                            </p>
-                            <div class="actions">
-                              <a
-                                class="button-link"
-                                href="/learner/results.html"
-                              >
-                                Review my results
-                                <i
-                                  data-lucide="arrow-right"
-                                  aria-hidden="true"
-                                ></i>
-                              </a>
-                              <a
-                                class="button-link secondary"
-                                href="/learner/documents.html"
-                              >
-                                Prepare documents
-                                <i
-                                  data-lucide="arrow-right"
-                                  aria-hidden="true"
-                                ></i>
-                              </a>
-                            </div>
+                                      </a>
+                                      <a
+                                        class="button-link secondary"
+                                        href="/learner/documents.html"
+                                      >
+                                        Prepare documents
+                                        <i
+                                          data-lucide="arrow-right"
+                                          aria-hidden="true"
+                                        ></i>
+                                      </a>
+                                    </div>
+                                  `
+                            }
                           `
                     }
                   </div>

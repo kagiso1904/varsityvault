@@ -896,6 +896,106 @@ try {
     nextPage,
     "Learner requirements existing application mobile",
   );
+  // A different current-reviewed programme is genuinely ready for Grade 11
+  // before a new final mark exists. A stale screen cannot submit it after a
+  // newer final record arrives (even an incomplete/lower one).
+  const nextQual = await db.insert("QUALIFICATIONS", {
+    QUAL_NAME: "Test final-route boundary",
+    PROGRAM_ID: prog.PROGRAM_ID,
+  });
+  const newOffer = await db.insert("UNI_QUALIFICATIONS", {
+    UNIVERSITY_ID: nextOffering.UNIVERSITY_ID,
+    QUAL_ID: nextQual.QUAL_ID,
+    APPLICATION_CLOSING_DATE: nextOffering.APPLICATION_CLOSING_DATE,
+  });
+  const reviewedPolicy = (
+    await db.list("security.Policies", {
+      UNI_QUAL_ID: nextOffering.UNI_QUAL_ID,
+    })
+  )[0];
+  await db.insert("security.Policies", {
+    UNI_QUAL_ID: newOffer.UNI_QUAL_ID,
+    PAYLOAD: reviewedPolicy.PAYLOAD,
+  });
+  const requirementUrl =
+    url +
+    "/learner/requirements.html?offeringId=" +
+    newOffer.UNI_QUAL_ID +
+    "&examTypeId=" +
+    ex.EXAM_TYPE_ID;
+  await nextPage.goto(requirementUrl);
+  await nextPage.locator("#apply").waitFor();
+  const finalExam = (
+    await db.list("EXAM_TYPES", { EXAM_TYPE_NAME: "Grade 12 Final (NSC)" })
+  )[0];
+  const english = (await db.list("SUBJECTS", { SUBJECT_CODE: "ENGHL" }))[0];
+  await db.insert("LEARNER_RESULTS", {
+    LEARNER_ID: learner.PERSON_ID,
+    EXAM_TYPE_ID: finalExam.EXAM_TYPE_ID,
+    SUBJECT_ID: english.SUBJECT_ID,
+    PERCENTAGE: 20,
+    VERIFICATION_STATUS_ID: 2,
+  });
+  const stale = await nextPage.request.post(url + "/api/applications", {
+    headers: { "x-csrf-token": "test" },
+    data: {
+      offeringId: newOffer.UNI_QUAL_ID,
+      studyModeId: studyMode.STUDY_MODE_ID,
+    },
+  });
+  assert.equal(stale.status(), 409);
+  assert.match(
+    (await stale.json()).error,
+    /Grade 12 Final \(NSC\) results are already recorded/,
+  );
+  assert.equal(
+    await db.count("APPLICATIONS", {
+      LEARNER_ID: learner.PERSON_ID,
+      UNI_QUAL_ID: newOffer.UNI_QUAL_ID,
+    }),
+    0,
+  );
+  await nextPage.reload();
+  await nextPage
+    .getByRole("heading", { name: "Apply through the university" })
+    .waitFor();
+  assert.equal(await nextPage.locator("#apply").count(), 0);
+  assert.equal(await nextPage.locator("#review-grade11").count(), 0);
+  assert.equal(
+    await nextPage
+      .locator("#requirements-content .score")
+      .evaluate((score) =>
+        score.previousElementSibling.textContent.includes(
+          "historical comparison",
+        ),
+      ),
+    true,
+  );
+  assert.match(
+    await nextPage.locator("#requirements-content").innerText(),
+    /historical comparison/,
+  );
+  assert.equal(
+    await nextPage
+      .getByRole("link", { name: "Find official application information" })
+      .getAttribute("href"),
+    "/universities.html",
+  );
+  await checkAccessibility(nextPage, "Learner final NSC route mobile");
+  await nextPage.goto(url + "/learner/compare.html");
+  await nextPage.locator("#run-compare").waitFor();
+  const historicalChoices = nextPage.locator("[data-compare-choice]");
+  await historicalChoices.nth(0).selectOption(String(newOffer.UNI_QUAL_ID));
+  await historicalChoices.nth(1).selectOption(String(nextOffering.UNI_QUAL_ID));
+  await nextPage.locator("#compare-exam").selectOption(String(ex.EXAM_TYPE_ID));
+  await nextPage.locator("#run-compare").click();
+  await nextPage
+    .getByText(
+      "This selected earlier examination is for historical planning only",
+      { exact: false },
+    )
+    .waitFor();
+  await checkAccessibility(nextPage, "Learner historical comparison mobile");
   await nextCtx.close();
   // Optional administrator MFA uses a new isolated local account; no live
   // enrollment, provider, credentials or screenshots of recovery secrets.

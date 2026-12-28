@@ -333,4 +333,38 @@ test("bounded application pages search only in-role records and supply evidence 
   ).json();
   assert.equal(closed.canSupply, false);
   assert.match(closed.reason, /closed/);
+  assert.equal(
+    (await requirement(learner, app.UNI_QUAL_ID)).initialApplicationRoute,
+    "grade11_school_workflow",
+  );
+  // An incomplete newer final NSC record still invalidates the earlier-score
+  // basis for a *new* internal Grade-11-first application, but does not hide
+  // existing tracker records or another learner's own route.
+  const finalExam = (
+    await db.list("EXAM_TYPES", { EXAM_TYPE_NAME: "Grade 12 Final (NSC)" })
+  )[0];
+  await db.insert("LEARNER_RESULTS", {
+    LEARNER_ID: learner.id,
+    EXAM_TYPE_ID: finalExam.EXAM_TYPE_ID,
+    SUBJECT_ID: subjectIds[0],
+    PERCENTAGE: 20,
+    VERIFICATION_STATUS_ID: verified.VERIFICATION_STATUS_ID,
+  });
+  const historical = await requirement(learner, app.UNI_QUAL_ID);
+  assert.equal(historical.initialApplicationRoute, "official_final_nsc");
+  assert.equal(historical.alreadyApplied, true);
+  assert.equal(
+    (await requirement(other, app.UNI_QUAL_ID)).initialApplicationRoute,
+    "grade11_school_workflow",
+  );
+  const rejected = await post("/api/applications", learner, {
+    offeringId: app.UNI_QUAL_ID,
+    studyModeId: mode.STUDY_MODE_ID,
+  });
+  assert.equal(rejected.status, 409);
+  assert.match(
+    (await rejected.json()).error,
+    /Grade 12 Final \(NSC\) results are already recorded/,
+  );
+  assert.equal((await query(learner)).pagination.total, 26);
 });

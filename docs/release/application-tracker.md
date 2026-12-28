@@ -41,3 +41,7 @@ next-page navigation, filtered search, clear filters and mobile layout,
 and exercises the explicit verified evidence attachment action. No sample
 records or accounts were created in a live service; no database schema
 or deployed site changes.
+
+## New internal application boundary for later final NSC marks
+
+The existing workflow is a school-based Grade 11 initial submission, educator screening, provisional decision and final evidence review. A new direct-final-NSC initial decision path is not in the current workflow, and an earlier high score must not silently override newer final marks. The requirements snapshot and comparison API now return the exact own-learner route; any saved Grade 12 Final (NSC) result rows (even an incomplete examination) mark the Grade 11 comparison historical and refuse **new** internal Grade-11-based application creation. The server rechecks the route transactionally, including a stale screen opened before final marks were recorded. The UI points to official university application information and existing My Applications; existing internal tracker status and evidence attachment flows remain available. This is not a new admissions policy or claim that a university rejects applicants with an NSC. Institution-reviewed direct-final initial decision rules remain a release requirement. No schema change or real student data was used.

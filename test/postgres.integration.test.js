@@ -467,9 +467,18 @@ test(
               sessionCookie,
             );
             assert.equal(existingRequirement.status, 200);
+            const existingData = await existingRequirement.json();
+            assert.equal(existingData.alreadyApplied, true);
+            const finalExam = academic.examTypes.find(
+              (e) => e.EXAM_TYPE_NAME === "Grade 12 Final (NSC)",
+            );
+            const finalRows = await store.count("LEARNER_RESULTS", {
+              LEARNER_ID: session.user.recordId,
+              EXAM_TYPE_ID: finalExam.EXAM_TYPE_ID,
+            });
             assert.equal(
-              (await existingRequirement.json()).alreadyApplied,
-              true,
+              existingData.initialApplicationRoute,
+              finalRows ? "official_final_nsc" : "grade11_school_workflow",
             );
             const unapplied = catalogue.offerings.find(
               (o) =>

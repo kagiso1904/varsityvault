@@ -364,6 +364,19 @@ async function assessment(db, u, offerId, examId) {
   return assessmentFromRecords(await results(db, u.recordId, examId), o, exam);
 }
 
+async function initialApplicationRoute(db, learnerId) {
+  const final = await one(db, "EXAM_TYPES", {
+    EXAM_TYPE_NAME: "Grade 12 Final (NSC)",
+  });
+  const hasFinal = await db.count("LEARNER_RESULTS", {
+    LEARNER_ID: learnerId,
+    EXAM_TYPE_ID: final.EXAM_TYPE_ID,
+  });
+  // The existing institutional workflow is Grade 11 screening followed by
+  // provisional and then final review, not a direct final-NSC admission route.
+  return hasFinal > 0 ? "official_final_nsc" : "grade11_school_workflow";
+}
+
 function assessmentFromRecords(rows, o, exam) {
   const config = { ...o.config };
   config.examTypeName = exam.EXAM_TYPE_NAME;
@@ -2265,6 +2278,7 @@ export function fullApi(
       }
       return {
         exam: exam.EXAM_TYPE_NAME,
+        initialApplicationRoute: await initialApplicationRoute(db, u.recordId),
         resultStatus: !marks.length
           ? "No saved results"
           : !curriculum(marks)
@@ -2295,7 +2309,11 @@ export function fullApi(
           UNI_QUAL_ID: offeringId,
           ACADEMIC_YEAR: 2028,
         })) > 0;
-      return { ...result, alreadyApplied };
+      return {
+        ...result,
+        alreadyApplied,
+        initialApplicationRoute: await initialApplicationRoute(db, u.recordId),
+      };
     }),
   );
   router.get(
@@ -2610,6 +2628,14 @@ export function fullApi(
     "/applications",
     wrap(async (db, u, req) => {
       role(u, "learner");
+      if (
+        (await initialApplicationRoute(db, u.recordId)) !==
+        "grade11_school_workflow"
+      )
+        throw bad(
+          "Grade 12 Final (NSC) results are already recorded. The new internal application workflow is Grade 11 first; use the official university application process for a new final-NSC application. Existing internal applications can continue in your tracker.",
+          409,
+        );
       const offerId = id(req.body.offeringId),
         studyMode = await one(db, "STUDY_MODES", {
           STUDY_MODE_ID: id(req.body.studyModeId),
