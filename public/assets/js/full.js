@@ -3,6 +3,10 @@ import {
   learnerAvailability,
   learnerAssessmentStatus,
 } from "/shared/scoring/learner-display.js";
+import {
+  admissionEvidenceLabel,
+  hasCurrentAdmissionSource,
+} from "/shared/scoring/provenance.js";
 import { assessSubjects } from "/shared/scoring/subjects.js";
 import { reconcileResultDraftRows } from "/shared/scoring/results-draft.js";
 import { isRequiredBeforeProvisional } from "/shared/review/documents.js";
@@ -1131,11 +1135,16 @@ async function resultsPage() {
         </section>
       `,
   );
+  if (user.role === "teacher") {
+    const learnerParam = new URLSearchParams(location.search).get("learnerId");
+    if (learners.some((l) => String(l.PERSON_ID) === learnerParam))
+      document.querySelector("#learner").value = learnerParam;
+  }
   const examSelectElement = document.querySelector("#exam"),
     queryExam = new URLSearchParams(location.search).get("examTypeId"),
     preferred = queryExam || rememberedExam();
   if (
-    user.role === "learner" &&
+    (user.role === "learner" || queryExam) &&
     catalog.examTypes.some(
       (item) => String(item.EXAM_TYPE_ID) === String(preferred),
     )
@@ -1632,14 +1641,22 @@ function qualificationInformation(o, demoOffering = false) {
         ><br />${config.minMath == null ? "See subject alternatives below" : esc(config.minMath) + "%"}
       </p>
       <p>
-        <strong>Applications open</strong
+        <strong
+          >${hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) ? "Applications open" : "Planning opening date"}</strong
         ><br />${esc(qualificationDate(config.openingDate))}
       </p>
       <p>
-        <strong>Applications close</strong
+        <strong
+          >${hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) ? "Applications close" : "Planning closing date"}</strong
         ><br />${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}${o.APPLICATION_CLOSING_DATE ? " at " + esc(config.closingTime || "23:59") + " (South Africa)" : ""}
       </p>
     </div>
+    <p class="notice">
+      <strong
+        >${esc(admissionEvidenceLabel(config, o.APPLICATION_CLOSING_DATE))}</strong
+      >
+      ${!hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE) ? "Use this profile for planning only. Dates, scoring and requirements must be confirmed with the university before applying." : "Source review is a staff attestation; the university makes final decisions."}
+    </p>
     <p>${esc(learnerAvailability(o.availability))}</p>
     ${config.notes && !config.catalogueOrigin ? `<p>${esc(config.notes)}</p>` : ""}
     ${demoOffering ? '<p class="notice"><strong>Simulated academic records.</strong> This synthetic profile is not official and must not be used for a real admission decision.</p>' : ""}
@@ -1675,7 +1692,7 @@ function qualificationInformation(o, demoOffering = false) {
     ${admissionRouteMarkup(config)}
     ${config.selectionNotes ? "<h3>Endorsement and additional selection</h3><p>" + esc(config.selectionNotes) + "</p>" : ""}
     ${config.requirementsBasis === "existing_project_profile" ? '<p class="muted">This entry minimum is configured in Varsity Vault. Consult the linked university programme information before making an external application.</p>' : ""}
-    ${config.sourceEdition ? '<p class="muted">Requirement sources: ' + esc(config.sourceEdition) + ". Application dates follow the configured intake calendar.</p>" : ""}
+    ${config.sourceEdition ? '<p class="muted">Requirement sources: ' + esc(config.sourceEdition) + ". Dates are either explicitly staff-reviewed or shown only as planning estimates above.</p>" : ""}
     <h3>How the admission score is calculated</h3>
     ${
       config.scoring
@@ -1797,12 +1814,12 @@ async function universityProfile() {
           "Study area",
           "Minimum score",
           "Subject requirements",
-          "Closing date",
+          "Closing / planning date",
           "Details",
         ],
         programmes.map(
           (o) =>
-            `<tr><th>${esc(o.qualification)}</th><td>${esc(o.program || "See programme information")}</td><td>${o.config.minScore == null ? "Not published" : esc(o.config.minScore) + " " + esc(o.config.scoring?.label || "APS")}</td><td>${esc(subjectRequirementSummary(o))}</td><td>${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}</td><td>${link("/learner/requirements.html?offeringId=" + encodeURIComponent(o.UNI_QUAL_ID), "View requirements")}</td></tr>`,
+            `<tr><th>${esc(o.qualification)}</th><td>${esc(o.program || "See programme information")}</td><td>${o.config.minScore == null ? "Not published" : esc(o.config.minScore) + " " + esc(o.config.scoring?.label || "APS")}</td><td>${esc(subjectRequirementSummary(o))}</td><td>${esc(qualificationDate(o.APPLICATION_CLOSING_DATE))}<br/><small>${esc(admissionEvidenceLabel(o.config, o.APPLICATION_CLOSING_DATE))}</small></td><td>${link("/learner/requirements.html?offeringId=" + encodeURIComponent(o.UNI_QUAL_ID), "View requirements")}</td></tr>`,
         ),
       )}
     </section>`,
@@ -1862,6 +1879,83 @@ async function requirements() {
           </div>
         </section>
       `,
+  );
+  // A lightweight application planner inspired by Path Finder's application
+  // drafts. No record is created, no local marks are persisted or transferred.
+  const planner = document.createElement("section");
+  planner.className = "panel";
+  planner.innerHTML = `<div class="panel-heading-row"><div><span class="section-kicker">Planning workspace</span><h2>Compare up to three programmes</h2></div></div>
+    <p>Compare your saved marks from one examination milestone, check the official source and prepare your next step. This comparison does not submit an application or guarantee admission.</p>
+    <div class="fields"><label>Examination milestone<select id="compare-exam">${select(catalog.examTypes, "EXAM_TYPE_ID", "EXAM_TYPE_NAME")}</select></label>
+    ${[1, 2, 3].map((i) => `<label>Programme ${i}<select data-compare-choice><option value="">Choose a programme</option>${offerings.map((o) => `<option value="${esc(o.UNI_QUAL_ID)}">${esc(o.university + " — " + o.qualification)}</option>`).join("")}</select></label>`).join("")}</div>
+    <div class="actions"><button id="run-compare" type="button">Compare selected programmes</button></div>
+    <div id="comparison-results" aria-live="polite"></div>`;
+  main.insertBefore(planner, document.querySelector("#feedback"));
+  const compareResult = planner.querySelector("#comparison-results");
+  let compareGeneration = 0;
+  planner.querySelectorAll("select").forEach((control) =>
+    control.addEventListener("change", () => {
+      compareGeneration++;
+      compareResult.textContent =
+        "Selection changed. Run the comparison again.";
+    }),
+  );
+  planner.querySelector("#run-compare").addEventListener(
+    "click",
+    guard(async () => {
+      const revision = ++compareGeneration;
+      const examTypeId = planner.querySelector("#compare-exam").value;
+      const selections = [...planner.querySelectorAll("[data-compare-choice]")]
+        .map((choice) => choice.value)
+        .filter(Boolean);
+      if (
+        selections.length < 2 ||
+        new Set(selections).size !== selections.length
+      ) {
+        compareResult.textContent = "Select at least two different programmes.";
+        return;
+      }
+      compareResult.textContent = "Comparing saved results…";
+      const assessments = await Promise.allSettled(
+        selections.map((value) =>
+          request(
+            "/api/offerings/" +
+              encodeURIComponent(value) +
+              "/requirements?examTypeId=" +
+              encodeURIComponent(examTypeId),
+          ),
+        ),
+      );
+      if (revision !== compareGeneration) return;
+      compareResult.innerHTML =
+        '<div class="comparison-grid">' +
+        assessments
+          .map((response, i) => {
+            const o = offerings.find(
+              (item) => String(item.UNI_QUAL_ID) === selections[i],
+            );
+            if (response.status !== "fulfilled")
+              return `<article class="comparison-card"><h3>${esc(o?.qualification)}</h3><p>Assessment unavailable. Try again.</p></article>`;
+            const a = response.value;
+            const offered = a.offering || o;
+            const source = safeHttps(offered.config.source);
+            const status = a.planningOutcome
+              ? a.planningOutcome === "meets_configured_minimum"
+                ? "Meets configured planning minimum"
+                : "Below configured planning minimum"
+              : a.status;
+            return `<article class="comparison-card"><p class="muted">${esc(offered.university)}</p><h3>${esc(offered.qualification)}</h3>
+        <p><strong>${esc(a.total ?? "Not calculated")}</strong> ${esc(a.metric)} · minimum ${esc(a.requiredScore ?? offered.config.minScore ?? "not set")}</p>
+        <p>${esc(status)}</p><p class="notice">${esc(admissionEvidenceLabel(offered.config, offered.APPLICATION_CLOSING_DATE))}</p>
+        ${a.issues.length ? "<ul>" + a.issues.map((issue) => "<li>" + esc(issue) + "</li>").join("") + "</ul>" : ""}
+        <p><strong>Closing / planning date:</strong> ${esc(qualificationDate(offered.APPLICATION_CLOSING_DATE))}</p>
+        <div class="actions">${source ? '<a href="' + esc(source) + '" target="_blank" rel="noopener noreferrer">Official source</a>' : ""}
+        ${link("/learner/requirements.html?offeringId=" + encodeURIComponent(offered.UNI_QUAL_ID) + "&examTypeId=" + encodeURIComponent(examTypeId), "Review programme")}</div></article>`;
+          })
+          .join("") +
+        "</div>";
+      icons();
+    }),
   );
   let wizardStep = 1;
   function setWizardStep(step) {
@@ -1972,15 +2066,7 @@ async function requirements() {
           ),
       ),
       closingDate = String(o?.APPLICATION_CLOSING_DATE || "").slice(0, 10),
-      today = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Africa/Johannesburg",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date()),
-      deadlineOpen = o?.availability
-        ? o.availability === "Open"
-        : /^\d{4}-\d{2}-\d{2}$/.test(closingDate) && closingDate >= today,
+      deadlineOpen = o?.availability === "Open",
       alreadyApplied =
         !!o &&
         learnerApplications.some(
@@ -2046,7 +2132,8 @@ async function requirements() {
               <span
                 >${esc(learnerAvailability(o?.availability || (deadlineOpen ? "Open" : "Closed")))}</span
               >
-              Application deadline: ${esc(closingDate || "not confirmed")}
+              ${deadlineOpen ? "Application deadline" : "Configured date (confirm with institution)"}:
+              ${esc(closingDate || "not confirmed")}
             </li>
             ${
               alreadyApplied
@@ -2095,6 +2182,7 @@ async function requirements() {
         <section class="requirements-review">
           <div class="notice">
             <strong>${esc(learnerAssessmentStatus(assessment.status))}</strong>
+            ${assessment.planningOutcome ? "<p>Planning comparison: " + (assessment.planningOutcome === "meets_configured_minimum" ? "meets the configured minimum" : "below the configured minimum") + ". This is not confirmed 2028 eligibility.</p>" : ""}
             ${assessment.contextNote ? "<p>" + esc(assessment.contextNote) + "</p>" : ""}
             ${assessment.routeLabel ? "<p>Assessed route: " + esc(assessment.routeLabel) + "; minimum " + esc(assessment.requiredScore) + " " + esc(o?.config.scoring?.label || "APS") + ".</p>" : ""}
             ${assessment.scoreBonus ? "<p>The total includes " + esc(assessment.scoreBonus) + " additional points under this programme scoring policy.</p>" : ""}
@@ -2110,10 +2198,11 @@ async function requirements() {
                     <span class="section-kicker">Your next step</span>
                     <h3>Apply for ${esc(o.qualification)}</h3>
                     <p>
-                      Submit your application here. Eligibility is checked using
-                      Grade 11 Final results. Your teacher reviews the
-                      submission before it goes to the university
-                      representative.
+                      Record an internal Varsity Vault application here when the
+                      official requirements are reviewed. Grade 11 Final results
+                      are checked, then your teacher and the assigned university
+                      representative review it. This is not submission to an
+                      external university portal.
                     </p>
                     ${readiness}${
                       grade11 && !isApplicationMilestone
@@ -3498,7 +3587,7 @@ async function dashboard() {
             <div class="closing-soon-heading">
               <span class="section-kicker">Verified programme deadlines</span>
               <h2>Closing soon</h2>
-              <p>Published application deadlines in the next 30 days.</p>
+              <p>Staff-reviewed application deadlines in the next 30 days.</p>
             </div>
             <ul>
               ${summary.closingSoon
@@ -3579,7 +3668,9 @@ async function directory() {
                     <td>
                       ${item.config.minScore == null ? "Not set" : esc(item.config.minScore) + " " + esc(item.config.scoring?.label || "/ 42")}
                     </td>
-                    <td>${badge(item.config.status)}</td>
+                    <td>
+                      ${badge(admissionEvidenceLabel(item.config, item.APPLICATION_CLOSING_DATE))}
+                    </td>
                     <td>
                       ${esc(String(item.APPLICATION_CLOSING_DATE).slice(0, 10))}
                     </td>
@@ -4772,7 +4863,9 @@ async function offeringAdmin() {
                   <td>
                     ${item.config.minScore == null ? "Not set" : esc(item.config.minScore) + " " + esc(item.config.scoring?.label || "/ 42")}
                   </td>
-                  <td>${badge(item.config.status)}</td>
+                  <td>
+                    ${badge(admissionEvidenceLabel(item.config, item.APPLICATION_CLOSING_DATE))}
+                  </td>
                   <td>
                     ${esc(String(item.APPLICATION_CLOSING_DATE).slice(0, 10))}
                   </td>
@@ -5009,8 +5102,10 @@ async function offeringAdmin() {
                     type="checkbox"
                     class="inline-checkbox"
                   />
-                  I checked this qualification’s 2028 requirements and closing
-                  date against its official source.
+                  I manually checked this qualification’s 2028 intake, complete
+                  scoring rules, subject and alternative routes, and
+                  opening/closing dates against the official source. This is not
+                  a confirmation from Varsity Vault.
                 </span>
               </label>
             </div>
@@ -5321,8 +5416,7 @@ async function offeringAdmin() {
       const required = new Set(item.config.requiredCodes || []);
       for (const option of form.elements.namedItem("requiredCodes").options)
         option.selected = required.has(option.value);
-      form.elements.namedItem("verified").checked =
-        item.config.status === "verified" && item.config.intake === 2028;
+      form.elements.namedItem("verified").checked = false; // require a fresh attestation on every edit
       form.elements.namedItem("name").readOnly = true;
       form.elements.namedItem("program").readOnly = true;
       document.querySelector("#offering-submit").textContent =
@@ -5574,18 +5668,62 @@ export async function startFullApp() {
           /* HTML */ `
             <section class="panel">
               ${table(
-                ["Name", "Email"],
+                ["Name", "Email", "Guidance"],
                 out.learners.map(
                   (l) => /* HTML */ `
                     <tr>
                       <td>${esc(l.name)}</td>
                       <td>${esc(l.email)}</td>
+                      <td>
+                        <button
+                          class="secondary compact"
+                          data-learner-summary="${esc(l.PERSON_ID)}"
+                        >
+                          View guidance summary
+                        </button>
+                      </td>
                     </tr>
                   `,
                 ),
               )}
             </section>
+            <section id="guidance-summary" class="panel" aria-live="polite">
+              <h2>Learner guidance summary</h2>
+              <p>
+                Select a learner to review their latest examination milestone,
+                document progress and application count.
+              </p>
+            </section>
           `,
+      );
+      let guidanceRequest = 0;
+      document.querySelectorAll("[data-learner-summary]").forEach((button) =>
+        button.addEventListener(
+          "click",
+          guard(async () => {
+            const revision = ++guidanceRequest;
+            const learnerId = button.dataset.learnerSummary;
+            const learner = out.learners.find(
+              (l) => String(l.PERSON_ID) === learnerId,
+            );
+            const panel = document.querySelector("#guidance-summary");
+            panel.textContent = "Loading guidance summary…";
+            const detail = await request(
+              "/api/teacher/learners/" +
+                encodeURIComponent(learnerId) +
+                "/summary",
+            );
+            if (revision !== guidanceRequest) return;
+            const r = detail.results;
+            panel.innerHTML = `<h2>${esc(learner.name)} · Guidance summary</h2><p>Latest captured milestone: <strong>${esc(r.milestone || "No saved results")}</strong>. ${r.complete ? "Complete record" : "Incomplete record"}; ${r.verified ? "verified" : "not verified"}. Final marks supersede earlier marks; marks are never combined across milestones.</p>
+        <div class="comparison-grid"><article class="comparison-card"><h3>Standard APS</h3><p class="score">${esc(r.score ?? "Not calculated")}</p><p>Up to 42; programme-specific rules differ.</p></article>
+        <article class="comparison-card"><h3>Verified document records</h3><p class="score">${esc(detail.verifiedDocumentCount)} / ${esc(detail.documentCount)}</p></article>
+        <article class="comparison-card"><h3>Internal applications</h3><p class="score">${esc(detail.applicationCount)}</p></article></div>
+        <p>${link("/teacher/results.html?learnerId=" + encodeURIComponent(learnerId) + (r.examTypeId ? "&examTypeId=" + encodeURIComponent(r.examTypeId) : ""), "Review learner results")}</p>`;
+            icons();
+            panel.scrollIntoView?.({ block: "nearest" });
+          }, true),
+        ),
       );
     } else if (page === "subjects") await subjectsPage();
     else if (page === "lookups") await academicRecords();

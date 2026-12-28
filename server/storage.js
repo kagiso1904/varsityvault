@@ -271,14 +271,16 @@ export class LocalStore extends Store {
     closingTo,
     limit = 8,
   } = {}) {
+    const currentSource =
+      "(json_extract(C.PAYLOAD,'$.status')='verified' AND json_extract(C.PAYLOAD,'$.intake')=2028 AND json_extract(C.PAYLOAD,'$.sourceAcademicYear')=2028 AND json_extract(C.PAYLOAD,'$.approvalBasis')='manual_source_attestation' AND json_extract(C.PAYLOAD,'$.calendarBasis')='official_source' AND json_extract(C.PAYLOAD,'$.sourceClosingDate')=O.APPLICATION_CLOSING_DATE AND json_extract(C.PAYLOAD,'$.source') LIKE 'https://%' AND typeof(json_extract(C.PAYLOAD,'$.minScore')) IN ('integer','real'))";
     const c = this.name("security.Policies"),
       u = this.name("UNI_QUALIFICATIONS"),
       uni = this.name("UNIVERSITIES"),
       q = this.name("QUALIFICATIONS"),
       filter = unverified
-        ? `(COALESCE(json_extract(C.PAYLOAD,'$.status'),'pending')<>'verified' OR COALESCE(json_extract(C.PAYLOAD,'$.intake'),0)<>2028)`
+        ? `NOT COALESCE(${currentSource}, 0)`
         : closingFrom && closingTo
-          ? `json_extract(C.PAYLOAD,'$.status')='verified' AND json_extract(C.PAYLOAD,'$.intake')=2028 AND O.APPLICATION_CLOSING_DATE>=? AND O.APPLICATION_CLOSING_DATE<=?`
+          ? `${currentSource} AND O.APPLICATION_CLOSING_DATE>=? AND O.APPLICATION_CLOSING_DATE<=?`
           : "0=1",
       params =
         closingFrom && closingTo && !unverified ? [closingFrom, closingTo] : [];
@@ -595,12 +597,13 @@ export class PostgresStore extends Store {
   } = {}) {
     const state = "(C.PAYLOAD::jsonb ->> 'status')";
     const intake = "(C.PAYLOAD::jsonb ->> 'intake')";
+    const currentSource = `(${state} = 'verified' AND ${intake} = '2028' AND (C.PAYLOAD::jsonb ->> 'sourceAcademicYear') = '2028' AND (C.PAYLOAD::jsonb ->> 'approvalBasis') = 'manual_source_attestation' AND (C.PAYLOAD::jsonb ->> 'calendarBasis') = 'official_source' AND (C.PAYLOAD::jsonb ->> 'sourceClosingDate') = O.APPLICATION_CLOSING_DATE::text AND (C.PAYLOAD::jsonb ->> 'source') LIKE 'https://%' AND jsonb_typeof(C.PAYLOAD::jsonb -> 'minScore') = 'number')`;
     const window = !unverified && closingFrom && closingTo;
     const params = window ? [closingFrom, closingTo] : [];
     const filter = unverified
-      ? `(COALESCE(${state}, 'pending') <> 'verified' OR COALESCE(${intake}, '0') <> '2028')`
+      ? `NOT COALESCE(${currentSource}, FALSE)`
       : window
-        ? `${state} = 'verified' AND ${intake} = '2028' AND O.APPLICATION_CLOSING_DATE BETWEEN $1 AND $2`
+        ? `${currentSource} AND O.APPLICATION_CLOSING_DATE BETWEEN $1 AND $2`
         : "FALSE";
     const sql = postgresDashboardIdentifiers(`
       SELECT O.UNI_QUAL_ID, O.UNIVERSITY_ID, O.APPLICATION_CLOSING_DATE,

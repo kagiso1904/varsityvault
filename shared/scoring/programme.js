@@ -1,3 +1,4 @@
+import { hasCurrentAdmissionSource, qualifyAssessment } from "./provenance.js";
 import {
   evaluateConfiguredScoring,
   evaluateAdmissionRoutes,
@@ -171,7 +172,6 @@ export function configuredAssessment(records, config) {
     points: r.points_before_divisor / report.divisor,
   }));
   if (
-    config.status !== "verified" ||
     config.intake !== 2028 ||
     !Number.isFinite(config.minScore) ||
     !String(config.source).startsWith("https://")
@@ -226,6 +226,16 @@ export function configuredAssessment(records, config) {
     result.issues.push(
       "Mathematics or Mathematical Literacy requirement not met.",
     );
+  for (const group of new Set(reqs.map((r) => r.group))) {
+    if (
+      !reqs.some(
+        (r) =>
+          r.group === group &&
+          best((m) => m.SUBJECT_CODE === r.code) >= r.minimum,
+      )
+    )
+      result.issues.push("Subject requirement group " + group + " not met.");
+  }
   for (const [code, min] of Object.entries(config.subjectMinimums || {}))
     if (best((r) => r.SUBJECT_CODE === code) < min)
       result.issues.push(code + " minimum not met.");
@@ -233,12 +243,13 @@ export function configuredAssessment(records, config) {
   result.status = result.eligible
     ? "Listed minimum requirements met"
     : "Below listed requirements";
-  return result;
+  return qualifyAssessment(result, config);
 }
 
 export function offeringAvailability(config, closingDate, now = new Date()) {
   if (config.active === false) return "Inactive";
-  if (config.status !== "verified") return "Requirements pending verification";
+  if (!hasCurrentAdmissionSource(config, closingDate))
+    return "Requirements pending verification";
   const close =
     closingDate instanceof Date
       ? Number.isNaN(closingDate.getTime())

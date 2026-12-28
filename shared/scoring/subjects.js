@@ -1,10 +1,24 @@
+import { qualifyAssessment } from "./provenance.js";
 import { configuredAssessment } from "./programme.js";
 const english = (row) => /^ENG(HL|FAL)$/.test(row.SUBJECT_CODE || "");
+const order = (a, b) =>
+  b.PERCENTAGE - a.PERCENTAGE ||
+  (a.SUBJECT_CODE < b.SUBJECT_CODE
+    ? -1
+    : a.SUBJECT_CODE > b.SUBJECT_CODE
+      ? 1
+      : 0);
 
 export function curriculum(records) {
   const categories = new Set(records.map((row) => row.SUBJECT_CATEGORY));
   return (
     records.length >= 7 &&
+    records.every(
+      (row) =>
+        typeof row.SUBJECT_CODE === "string" &&
+        !!row.SUBJECT_CODE.trim() &&
+        typeof row.SUBJECT_CATEGORY === "string",
+    ) &&
     new Set(records.map((row) => row.SUBJECT_CODE)).size === records.length &&
     records.filter((row) => row.SUBJECT_CATEGORY !== "LIFE_ORIENTATION")
       .length >= 6 &&
@@ -61,12 +75,14 @@ export function assessSubjects(records, _policy, config = {}) {
   const academic = records.filter(
     (row) => row.SUBJECT_CATEGORY !== "LIFE_ORIENTATION",
   );
-  const englishSubject = academic
-    .filter(english)
-    .sort((a, b) => b.PERCENTAGE - a.PERCENTAGE)[0];
+  const englishSubject = academic.filter(english).sort(order)[0];
   const math =
-    academic.find((row) => row.SUBJECT_CATEGORY === "MATHEMATICS") ||
-    academic.find((row) => row.SUBJECT_CATEGORY === "MATHEMATICAL_LITERACY");
+    academic
+      .filter((row) => row.SUBJECT_CATEGORY === "MATHEMATICS")
+      .sort(order)[0] ||
+    academic
+      .filter((row) => row.SUBJECT_CATEGORY === "MATHEMATICAL_LITERACY")
+      .sort(order)[0];
   const requiredCodes = new Set(config.requiredCodes || []);
   if (englishSubject) requiredCodes.add(englishSubject.SUBJECT_CODE);
   if (math) requiredCodes.add(math.SUBJECT_CODE);
@@ -80,13 +96,12 @@ export function assessSubjects(records, _policy, config = {}) {
     return result;
   }
 
-  const selected = [...required];
+  const selected = [...required].sort(order);
   const rest = academic
     .filter((row) => !requiredCodes.has(row.SUBJECT_CODE))
     .sort(
       (a, b) =>
-        apsPoints(b.PERCENTAGE) - apsPoints(a.PERCENTAGE) ||
-        b.PERCENTAGE - a.PERCENTAGE,
+        apsPoints(b.PERCENTAGE) - apsPoints(a.PERCENTAGE) || order(a, b),
     );
   selected.push(...rest.slice(0, 6 - selected.length));
   result.contributions = selected.map((row) => ({
@@ -96,14 +111,17 @@ export function assessSubjects(records, _policy, config = {}) {
   result.total = result.contributions.reduce((sum, row) => sum + row.points, 0);
 
   const verified =
-    config.status === "verified" &&
     config.intake === 2028 &&
-    typeof config.minScore === "number" &&
+    Number.isFinite(config.minScore) &&
     typeof config.source === "string" &&
     config.source.startsWith("https://");
   if (!verified) {
     result.status = "Programme requirements pending verification";
     return result;
+  }
+  for (const code of config.requiredCodes || []) {
+    if (!records.some((row) => row.SUBJECT_CODE === code))
+      result.issues.push(code + " is required.");
   }
   if (result.total < config.minScore)
     result.issues.push("Below minimum APS of " + config.minScore + ".");
@@ -142,5 +160,5 @@ export function assessSubjects(records, _policy, config = {}) {
   result.status = result.eligible
     ? "Listed minimum requirements met"
     : "Below listed requirements";
-  return result;
+  return qualifyAssessment(result, config);
 }

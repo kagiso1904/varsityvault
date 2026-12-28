@@ -6,6 +6,16 @@ Varsity Vault helps learners and career educators explore university admissions 
 
 See the [implemented PostgreSQL ERD](docs/database/ERD.md), including security, migrations and the preserved historical design.
 
+## Admissions planning and school guidance
+
+The authenticated learner requirements workspace supports side-by-side comparison of two or three programmes against the same saved examination milestone. It does not create a record or submit anything to an external portal.
+
+Imported prior-year requirements and projected dates are planning estimates. Only an authorized staff member who has reviewed the actual 2028 source and dates may explicitly attest an offering for internal application processing. A staff attestation does not establish admission or external portal submission.
+
+The teacher's learner directory includes an on-demand, school-scoped guidance summary. The latest recorded examination milestone takes precedence, even when incomplete or lower than trial results; marks are never mixed across examinations.
+
+These features adapt the application-planning and teacher-guidance ideas in the separate [Varsity Path Finder project](https://github.com/kagiso1904/varsity-path-finder) (reviewed at commit `f524794cd9b07a7b584037299ce74d7a2f90dd31`) without connecting its Supabase project, accounts, database or files. The PostgreSQL ERD remains unchanged.
+
 ## Run locally
 
 1. Install dependencies with `npm ci`.

@@ -9,6 +9,7 @@ export function learnerAvailability(value) {
   );
 }
 export function learnerAssessmentStatus(value) {
+  if (String(value).startsWith("Planning estimate")) return value;
   return /programme requirements pending verification|requirements pending verification/i.test(
     String(value),
   )

@@ -78,6 +78,13 @@ export function evaluateConfiguredScoring(
         points_before_divisor: p * weight,
       });
     }
+    // Explicit stable tie-break independent of database row order.
+    rows.sort(
+      (a, b) =>
+        b.points_before_divisor - a.points_before_divisor ||
+        b.mark - a.mark ||
+        (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+    );
     if (rows.length < count)
       return reply("INCOMPLETE", "Not enough eligible subjects");
     let bonus = 0;

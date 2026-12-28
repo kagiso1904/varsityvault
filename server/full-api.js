@@ -59,6 +59,11 @@ import {
   provisioningUri,
   verifyTotp,
 } from "./mfa.js";
+import {
+  admissionEvidenceLabel,
+  hasCurrentAdmissionSource,
+} from "../shared/scoring/provenance.js";
+import { latestMilestone } from "../shared/scoring/milestones.js";
 import { assessSubjects, curriculum } from "../shared/scoring/subjects.js";
 import { attachSubjectsToResults } from "../shared/scoring/result-records.js";
 import { isRequiredBeforeProvisional } from "../shared/review/documents.js";
@@ -146,7 +151,8 @@ async function scopedLearner(db, u, learnerId) {
   const learner = await one(db, "LEARNERS", { PERSON_ID: learnerId });
   if (
     (u.role === "learner" && !sameId(learner.PERSON_ID, u.recordId)) ||
-    (u.role === "teacher" && !sameId(learner.SCHOOL_ID, u.schoolId)) ||
+    (u.role === "teacher" &&
+      (!u.schoolId || !sameId(learner.SCHOOL_ID, u.schoolId))) ||
     !["learner", "teacher", "admin"].includes(u.role)
   )
     throw bad("Learner is outside your access scope.", 403);
@@ -198,6 +204,7 @@ async function offering(db, offeringId) {
     program: program.PROGRAM_NAME,
     config,
     availability: offeringAvailability(config, o.APPLICATION_CLOSING_DATE),
+    evidenceLabel: admissionEvidenceLabel(config, o.APPLICATION_CLOSING_DATE),
   };
 }
 function dashboardApplication(row) {
@@ -233,6 +240,8 @@ async function assessment(db, u, offerId, examId) {
     exam = await one(db, "EXAM_TYPES", { EXAM_TYPE_ID: examId });
   const config = { ...o.config };
   config.examTypeName = exam.EXAM_TYPE_NAME;
+  if (!hasCurrentAdmissionSource(config, o.APPLICATION_CLOSING_DATE))
+    config.status = "pending";
   if (
     exam.EXAM_TYPE_NAME === "Grade 12 Final (NSC)" &&
     config.finalMinScore != null
@@ -2109,11 +2118,8 @@ export function fullApi(
           id: item.UNI_QUAL_ID,
           title: item.QUAL_NAME,
           detail: item.UNIVERSITY_NAME,
-          context:
-            item.POLICY_STATUS === "pending"
-              ? "Needs source verification"
-              : "Review 2028 source and deadline",
-          status: item.POLICY_STATUS,
+          context: "Needs current 2028 source and deadline review",
+          status: "pending",
           date: item.APPLICATION_CLOSING_DATE,
           href: "/admin/offerings.html",
           label: "Review requirements",
@@ -2261,6 +2267,7 @@ export function fullApi(
     wrap(async (db, u) => {
       role(u, "teacher");
       const out = [];
+      if (!u.schoolId) throw bad("Your account has no assigned school.", 403);
       for (const l of await db.list("LEARNERS", { SCHOOL_ID: u.schoolId })) {
         const p = await one(db, "PERSONS", { PERSON_ID: l.PERSON_ID });
         out.push({
@@ -2270,6 +2277,35 @@ export function fullApi(
         });
       }
       return { learners: out };
+    }),
+  );
+  router.get(
+    "/teacher/learners/:id/summary",
+    wrap(async (db, u, req) => {
+      role(u, "teacher");
+      const learner = await scopedLearner(db, u, id(req.params.id));
+      const exams = [];
+      for (const ex of await db.list("EXAM_TYPES")) {
+        exams.push({
+          name: ex.EXAM_TYPE_NAME,
+          examTypeId: ex.EXAM_TYPE_ID,
+          rows: await results(db, learner.PERSON_ID, ex.EXAM_TYPE_ID),
+        });
+      }
+      const verified = await verificationId(db, "Verified");
+      return {
+        results: latestMilestone(exams, verified),
+        documentCount: await db.count("DOCUMENTS", {
+          PERSON_ID: learner.PERSON_ID,
+        }),
+        verifiedDocumentCount: await db.count("DOCUMENTS", {
+          PERSON_ID: learner.PERSON_ID,
+          VERIFICATION_STATUS_ID: verified,
+        }),
+        applicationCount: await db.count("APPLICATIONS", {
+          LEARNER_ID: learner.PERSON_ID,
+        }),
+      };
     }),
   );
   router.post(
@@ -3142,6 +3178,18 @@ export function fullApi(
       ...previousConfig,
       intake: 2028,
       status: b.verified === true ? "verified" : "pending",
+      ...(b.verified === true
+        ? {
+            sourceAcademicYear: 2028,
+            sourceOpeningDate: b.openingDate || null,
+            sourceClosingDate: b.closingDate,
+            sourceEdition: "2028 source reviewed by authorized staff",
+            approvalBasis: "manual_source_attestation",
+            calendarBasis: "official_source",
+            requirementsBasis: "staff_attested_source",
+            attestedAt: new Date().toISOString(),
+          }
+        : {}),
       source: b.source,
       minScore: b.minScore,
       finalMinScore: b.finalMinScore ?? null,
