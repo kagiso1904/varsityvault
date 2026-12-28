@@ -1903,3 +1903,13 @@ body.is-auth {
 .learner-application-card .notice p { margin:.35rem 0 0; }
 .learner-application-card .review-meta { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem; }
 @media(max-width:500px){.learner-application-card .review-meta{grid-template-columns:1fr 1fr}.learner-application-card{padding:1rem}}
+
+.application-filters {grid-template-columns:minmax(0,1fr) minmax(170px,.65fr) auto;align-items:end;}
+.application-pagination {justify-content:center;align-items:center;gap:.8rem;margin-top:1.1rem;}
+.application-pagination[hidden] {display:none!important;}
+.application-pagination button {min-height:44px;}
+#application-list-results[aria-busy="true"] {opacity:.65;}
+@media(max-width:700px) {
+  .application-filters {grid-template-columns:1fr;}
+  .application-pagination {flex-wrap:wrap;}
+}

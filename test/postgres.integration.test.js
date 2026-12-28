@@ -343,7 +343,46 @@ test(
             200,
             await applications.clone().text(),
           );
-          assert.ok((await applications.json()).applications.length);
+          const applicationList = await applications.json();
+          assert.ok(applicationList.applications.length);
+          assert.equal(applicationList.pagination.page, 1);
+          assert.ok(
+            applicationList.applications.every((a) => !("reviewToken" in a)),
+          );
+          const first = await (
+            await get("/api/applications?page=1&pageSize=1", sessionCookie)
+          ).json();
+          assert.equal(first.applications.length, 1);
+          assert.equal(
+            first.pagination.total,
+            applicationList.pagination.total,
+          );
+          if (first.pagination.total > 1) {
+            const second = await (
+              await get("/api/applications?page=2&pageSize=1", sessionCookie)
+            ).json();
+            assert.notEqual(
+              second.applications[0].APPLICATION_ID,
+              first.applications[0].APPLICATION_ID,
+            );
+          }
+          const noMatch = await (
+            await get(
+              "/api/applications?q=" + encodeURIComponent("%"),
+              sessionCookie,
+            )
+          ).json();
+          assert.equal(
+            noMatch.pagination.total,
+            0,
+            "literal percent is not a SQL wildcard",
+          );
+          if (role === "representative") {
+            const submitted = await (
+              await get("/api/applications?status=Submitted", sessionCookie)
+            ).json();
+            assert.equal(submitted.pagination.total, 0);
+          }
           if (role === "learner") {
             const personAccess = await store.personAccess(
                 session.user.personId,
@@ -819,7 +858,57 @@ test(
             200,
           );
         }
+        const learnerLogin = await post("/api/auth/login", {
+          username: learner.email,
+          password,
+        });
+        assert.equal(learnerLogin.status, 200);
+        const learnerCookie = learnerLogin.headers
+          .get("set-cookie")
+          .split(";")[0];
+        const learnerSession = await (
+          await get("/api/me", learnerCookie)
+        ).json();
+        const beforeAttach = await (
+          await get(reviewPath, teacher.cookie)
+        ).json();
+        const supplyPath = "/api/applications/" + appId + "/supply-context";
+        const supply = await (await get(supplyPath, learnerCookie)).json();
+        assert.equal(supply.canSupply, true, JSON.stringify(supply));
+        assert.equal(supply.examName, "Grade 11 Final");
+        const supplyBody = {
+          examTypeId: supply.examTypeId,
+          resultVersion: supply.resultVersion,
+          reviewToken: supply.reviewToken,
+        };
+        const supplyHeaders = {
+          cookie: learnerCookie,
+          "x-csrf-token": learnerSession.csrf,
+        };
+        const attached = await post(
+          "/api/applications/" + appId + "/supply-results",
+          supplyBody,
+          supplyHeaders,
+        );
+        assert.equal(attached.status, 200, await attached.clone().text());
+        const duplicate = await post(
+          "/api/applications/" + appId + "/supply-results",
+          supplyBody,
+          supplyHeaders,
+        );
+        assert.equal(duplicate.status, 200);
+        assert.equal((await duplicate.json()).alreadySupplied, true);
+        const contextAfter = await (
+          await get(supplyPath, learnerCookie)
+        ).json();
+        assert.equal(contextAfter.alreadySupplied, true);
+        assert.equal(contextAfter.canSupply, false);
         const ready = await (await get(reviewPath, teacher.cookie)).json();
+        assert.notEqual(
+          beforeAttach.reviewToken,
+          ready.reviewToken,
+          "learner binding changes the staff review token",
+        );
         assert.equal(ready.actions[0].enabled, true);
         // Evidence changes invalidate the exact review version shown to staff.
         const mark = current.rows[0];

@@ -26,6 +26,7 @@ import {
   append,
   snapshot,
   reviewVersion,
+  currentResultVersion,
   requireVersion,
   newPolicyId,
 } from "./admission-versions.js";
@@ -1984,20 +1985,87 @@ export function fullApi(
       };
     }),
   );
+  router.get(
+    "/applications/:id/supply-context",
+    readWrap(async (db, u, req) => {
+      role(u, "learner");
+      const application = await scopeApp(db, u, id(req.params.id));
+      const currentStatus = await applicationStatus(db, application);
+      const closed = ["Rejected", "Admitted", "Offer Revoked"].includes(
+        currentStatus,
+      );
+      if (closed)
+        return {
+          currentStatus,
+          canSupply: false,
+          reason: "This application is closed to updated evidence.",
+        };
+      const examName = ["Submitted", "Screened by Career Teacher"].includes(
+        currentStatus,
+      )
+        ? "Grade 11 Final"
+        : "Grade 12 Final (NSC)";
+      const exam = await one(db, "EXAM_TYPES", { EXAM_TYPE_NAME: examName });
+      const rows = await results(db, u.recordId, exam.EXAM_TYPE_ID);
+      const complete = curriculum(rows),
+        verifiedId = await verificationId(db, "Verified");
+      const verified =
+        complete &&
+        rows.every((row) => sameId(row.VERIFICATION_STATUS_ID, verifiedId));
+      const version = complete
+        ? await currentResultVersion(db, u.recordId, exam.EXAM_TYPE_ID)
+        : null;
+      const bindings = await records(
+        db,
+        "admissions.binding",
+        String(application.APPLICATION_ID),
+      );
+      const alreadySupplied =
+        !!version &&
+        bindings.some(
+          (binding) =>
+            sameId(binding.examId, exam.EXAM_TYPE_ID) &&
+            binding.resultVersion === version.version,
+        );
+      const canSupply = verified && !!version && !alreadySupplied;
+      return {
+        currentStatus,
+        examTypeId: exam.EXAM_TYPE_ID,
+        examName,
+        complete,
+        verified,
+        resultVersion: version?.version ?? null,
+        alreadySupplied,
+        canSupply,
+        reason: alreadySupplied
+          ? "This current result version is already attached."
+          : !complete
+            ? "Complete the required saved examination results first."
+            : !verified
+              ? "Ask your career educator to verify this result version."
+              : !version
+                ? "Open Results to review the current saved examination version and refresh this application."
+                : "The current verified result version is ready for internal evidence attachment.",
+        ...(canSupply
+          ? { reviewToken: await reviewVersion(db, application) }
+          : {}),
+      };
+    }),
+  );
   router.post(
     "/applications/:id/supply-results",
     wrap(async (db, u, req) => {
       role(u, "learner");
       const app = await scopeApp(db, u, id(req.params.id));
-      requireVersion(await reviewVersion(db, app), req.body.reviewToken);
       const state = (
         await one(db, "APPLICATION_STATUSES", { STATUS_ID: app.STATUS_ID })
       ).STATUS_NAME;
       if (["Rejected", "Admitted", "Offer Revoked"].includes(state))
         throw bad("This application is closed to updated evidence.", 409);
       const examId = id(req.body.examTypeId);
-      const current = await snapshot(db, u.personId, u.recordId, examId);
+      const current = await currentResultVersion(db, u.recordId, examId);
       if (
+        !current ||
         current.version !== req.body.resultVersion ||
         !curriculum(await results(db, u.recordId, examId))
       )
@@ -2013,6 +2081,23 @@ export function fullApi(
         : "Grade 12 Final (NSC)";
       if (ex.EXAM_TYPE_NAME !== required)
         throw bad("Supply " + required + " for this stage.", 409);
+      const attached = await records(
+        db,
+        "admissions.binding",
+        String(app.APPLICATION_ID),
+      );
+      if (
+        attached.some(
+          (binding) =>
+            sameId(binding.examId, examId) &&
+            binding.resultVersion === current.version,
+        )
+      )
+        return {
+          message: "This verified result version is already attached.",
+          alreadySupplied: true,
+        };
+      requireVersion(await reviewVersion(db, app), req.body.reviewToken);
       await append(
         db,
         u.personId,
@@ -2334,19 +2419,50 @@ export function fullApi(
   );
   router.get(
     "/applications",
-    readWrap(async (db, u) => {
-      const applications = [];
-      for (const row of await db.allApplications(u)) {
-        const application = dashboardApplication(row);
-        if (u.role === "learner") {
-          const raw = await one(db, "APPLICATIONS", {
-            APPLICATION_ID: row.APPLICATION_ID,
-          });
-          application.reviewToken = await reviewVersion(db, raw);
-        }
-        applications.push(application);
-      }
-      return { applications };
+    readWrap(async (db, u, req) => {
+      const readPage = (value, fallback, max) => {
+        if (value === undefined) return fallback;
+        if (
+          typeof value !== "string" ||
+          !/^\d+$/.test(value) ||
+          !Number.isSafeInteger(Number(value)) ||
+          Number(value) < 1 ||
+          Number(value) > max
+        )
+          throw bad("Invalid application page or page size.");
+        return Number(value);
+      };
+      const page = readPage(req.query.page, 1, 1_000_000),
+        pageSize = readPage(req.query.pageSize, 20, 50);
+      if (
+        req.query.q !== undefined &&
+        (typeof req.query.q !== "string" || req.query.q.length > 120)
+      )
+        throw bad("Search must be text up to 120 characters.");
+      const search = String(req.query.q || "").trim();
+      if (search.split(/\s+/).filter(Boolean).length > 12)
+        throw bad("Use at most twelve search words.");
+      if (
+        req.query.status !== undefined &&
+        typeof req.query.status !== "string"
+      )
+        throw bad("Choose one application status.");
+      const status = String(req.query.status || "").trim() || null;
+      if (
+        status &&
+        !(await db.list("APPLICATION_STATUSES", { STATUS_NAME: status })).length
+      )
+        throw bad("Unknown application status.");
+      const pageData = await db.applicationPage(u, {
+        status,
+        search,
+        page,
+        pageSize,
+      });
+      return {
+        applications: pageData.rows.map(dashboardApplication),
+        pagination: pageData.pagination,
+      };
     }),
   );
   router.get(

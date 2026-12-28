@@ -116,7 +116,7 @@ const cloneRow = (row) =>
 const dashboardJoins = (db) =>
   `FROM ${db.name("APPLICATIONS")} A JOIN ${db.name("LEARNERS")} L ON L.PERSON_ID=A.LEARNER_ID JOIN ${db.name("PERSONS")} P ON P.PERSON_ID=L.PERSON_ID JOIN ${db.name("UNI_QUALIFICATIONS")} O ON O.UNI_QUAL_ID=A.UNI_QUAL_ID JOIN ${db.name("UNIVERSITIES")} U ON U.UNIVERSITY_ID=O.UNIVERSITY_ID JOIN ${db.name("QUALIFICATIONS")} Q ON Q.QUAL_ID=O.QUAL_ID JOIN ${db.name("APPLICATION_STATUSES")} S ON S.STATUS_ID=A.STATUS_ID LEFT JOIN ${db.name("security.Policies")} C ON C.UNI_QUAL_ID=O.UNI_QUAL_ID LEFT JOIN ${db.name("QUALIFICATION_REQUIREMENTS")} R ON R.UNI_QUAL_ID=O.UNI_QUAL_ID`;
 const dashboardProjection = `A.*,S.STATUS_NAME AS APPLICATION_STATUS,P.FIRST_NAME AS LEARNER_FIRST_NAME,P.LAST_NAME AS LEARNER_LAST_NAME,Q.QUAL_NAME AS OFFERING_QUALIFICATION,U.UNIVERSITY_NAME AS OFFERING_UNIVERSITY,U.UNIVERSITY_ID AS OFFERING_UNIVERSITY_ID,O.APPLICATION_CLOSING_DATE AS OFFERING_CLOSING_DATE,C.PAYLOAD AS POLICY_PAYLOAD,R.MIN_APS_SCORE AS LEGACY_MIN_APS_SCORE,R.MIN_MATH_SCORE AS LEGACY_MIN_MATH_SCORE,R.MIN_ENG_SCORE AS LEGACY_MIN_ENG_SCORE,R.NOTES AS LEGACY_NOTES`;
-function dashboardConditions(user, status) {
+function dashboardConditions(user, status, search = "") {
   const conditions = [],
     params = [];
   if (user.role === "learner") {
@@ -139,6 +139,17 @@ function dashboardConditions(user, status) {
     conditions.push("S.STATUS_NAME=?");
     params.push(status);
   }
+  if (search) {
+    const searchable =
+      "COALESCE(Q.QUAL_NAME,'') || ' ' || COALESCE(U.UNIVERSITY_NAME,'')" +
+      (user.role === "learner"
+        ? ""
+        : " || ' ' || COALESCE(P.FIRST_NAME,'') || ' ' || COALESCE(P.LAST_NAME,'')");
+    for (const term of search.toLowerCase().split(/\s+/).filter(Boolean)) {
+      conditions.push(`LOWER(${searchable}) LIKE ? ESCAPE '!'`);
+      params.push("%" + term.replace(/[!%_]/g, (value) => "!" + value) + "%");
+    }
+  }
   return { conditions, params };
 }
 const accountAuditEvents = [
@@ -155,6 +166,8 @@ const accountAuditEvents = [
 ];
 const auditLimit = (value) =>
   Math.max(1, Math.min(200, Math.trunc(Number(value) || 200)));
+const pageLimit = (value) =>
+  Math.max(1, Math.min(50, Math.trunc(Number(value) || 20)));
 const safeLimit = (value) =>
   Math.max(1, Math.min(20, Math.trunc(Number(value) || 8)));
 class Store {
@@ -437,6 +450,31 @@ export class LocalStore extends Store {
       )
       .all(...params, safeLimit(limit))
       .map(cloneRow);
+  }
+  async applicationPage(
+    user,
+    { status = null, search = "", page = 1, pageSize = 20 } = {},
+  ) {
+    const { conditions, params } = dashboardConditions(user, status, search);
+    const where = conditions.length ? " WHERE " + conditions.join(" AND ") : "";
+    const total = Number(
+      this.db
+        .prepare(`SELECT COUNT(*) AS n ${dashboardJoins(this)}${where}`)
+        .get(...params).n,
+    );
+    const size = pageLimit(pageSize),
+      totalPages = Math.max(1, Math.ceil(total / size)),
+      currentPage = Math.min(Math.max(1, Math.trunc(page) || 1), totalPages);
+    const rows = this.db
+      .prepare(
+        `SELECT ${dashboardProjection} ${dashboardJoins(this)}${where} ORDER BY A.APPLICATION_DATE DESC,A.APPLICATION_ID DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, size, (currentPage - 1) * size)
+      .map(cloneRow);
+    return {
+      rows,
+      pagination: { page: currentPage, pageSize: size, total, totalPages },
+    };
   }
   async allApplications(user) {
     const { conditions, params } = dashboardConditions(user),
@@ -925,6 +963,33 @@ export class PostgresStore extends Store {
     );
   }
 
+  async applicationPage(
+    user,
+    { status = null, search = "", page = 1, pageSize = 20 } = {},
+  ) {
+    const count = await this.applicationRows(
+      user,
+      status,
+      "COUNT(*) AS n",
+      "",
+      search,
+    );
+    const total = Number(count[0].n),
+      size = pageLimit(pageSize),
+      totalPages = Math.max(1, Math.ceil(total / size)),
+      currentPage = Math.min(Math.max(1, Math.trunc(page) || 1), totalPages);
+    const rows = await this.applicationRows(
+      user,
+      status,
+      dashboardProjection,
+      ` ORDER BY A.APPLICATION_DATE DESC,A.APPLICATION_ID DESC LIMIT ${size} OFFSET ${(currentPage - 1) * size}`,
+      search,
+    );
+    return {
+      rows,
+      pagination: { page: currentPage, pageSize: size, total, totalPages },
+    };
+  }
   allApplications(user) {
     return this.applicationRows(
       user,
@@ -939,8 +1004,8 @@ export class PostgresStore extends Store {
     return Number(rows[0].n);
   }
 
-  async applicationRows(user, status, projection, suffix = "") {
-    const { conditions, params } = dashboardConditions(user, status);
+  async applicationRows(user, status, projection, suffix = "", search = "") {
+    const { conditions, params } = dashboardConditions(user, status, search);
     const where = conditions.length ? " WHERE " + conditions.join(" AND ") : "";
     const sql = postgresDashboardIdentifiers(
       `SELECT ${projection} ${dashboardJoins(this)}${where}${suffix}`,

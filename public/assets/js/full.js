@@ -23,6 +23,7 @@ import {
   clearPrivateDrafts,
 } from "/shared/scoring/private-draft.js";
 import { isRequiredBeforeProvisional } from "/shared/review/documents.js";
+import { representativeCanView } from "/shared/review/access.js";
 const pendingDraftExams = new Set();
 let user,
   csrf,
@@ -3136,8 +3137,49 @@ function learnerApplicationCards(applications) {
 }
 
 async function applicationsPage() {
-  const { applications } = await request("/api/applications");
-  let reviewGeneration = 0;
+  const initial = await request("/api/applications?page=1&pageSize=20");
+  let applications = initial.applications,
+    pagination = initial.pagination;
+  let reviewGeneration = 0,
+    loadGeneration = 0,
+    searchTimer;
+  const applicationRowsMarkup = (filtered) =>
+    !applications.length && filtered
+      ? '<p class="notice">No applications match these filters. Clear or change your search.</p>'
+      : user.role === "learner"
+        ? learnerApplicationCards(applications)
+        : table(
+            ["Learner", "Qualification", "Status", "Actions"],
+            applications.map(
+              (a) => /* HTML */ `
+                <tr
+                  data-application-status="${esc(a.status)}"
+                  data-application-search="${esc([a.learnerName, a.offering.qualification, a.offering.university].join(" ").toLowerCase())}"
+                >
+                  <th>${esc(a.learnerName)}</th>
+                  <td>
+                    ${esc(a.offering.qualification)}
+                    <small class="cell-note">
+                      ${esc(a.offering.university)} · ${a.ACADEMIC_YEAR}
+                    </small>
+                  </td>
+                  <td>
+                    ${badge(a.status)}${user.role === "representative" ? `<small class="cell-note">${esc({ Submitted: "Waiting for career educator screening", "Screened by Career Teacher": "Ready for a university review", "Provisionally Accepted": "Next: verify final matric evidence", "Final Matric Verified": "Next: record the final admission decision", Admitted: "Admission completed", Rejected: "Application decision completed", "Offer Revoked": "Offer revocation completed" }[a.status] || "Open the application to review its next step")}</small>` : ""}
+                  </td>
+                  <td>
+                    <button
+                      class="secondary compact"
+                      data-history="${a.APPLICATION_ID}"
+                    >
+                      Timeline
+                    </button>
+                    ${user.role === "representative" || user.role === "teacher" ? `<button class="compact" data-review="${esc(a.APPLICATION_ID)}">${user.role === "teacher" && a.status === "Submitted" ? "Review before screening" : ["Admitted", "Rejected", "Offer Revoked"].includes(a.status) ? "View application" : "Review application"}</button>` : ""}
+                  </td>
+                </tr>
+              `,
+            ),
+          );
+
   show(
     title(
       user.role === "learner"
@@ -3185,169 +3227,263 @@ async function applicationsPage() {
               <input
                 id="application-search"
                 type="search"
-                placeholder="Learner, university or programme"
+                placeholder="${user.role === "learner" ? "University or programme" : "Learner, university or programme"}"
+                maxlength="120"
+                autocomplete="off"
               />
             </label>
             <label>
               Application status
               <select id="application-status-filter">
                 <option value="">All statuses</option>
-                ${(catalog.applicationStatuses || [...new Set(applications.map((a) => a.status))].map((STATUS_NAME) => ({ STATUS_NAME }))).map((row) => '<option value="' + esc(row.STATUS_NAME) + '">' + esc(row.STATUS_NAME) + "</option>").join("")}
+                ${(
+                  catalog.applicationStatuses ||
+                  [...new Set(applications.map((a) => a.status))].map(
+                    (STATUS_NAME) => ({ STATUS_NAME }),
+                  )
+                )
+                  .filter(
+                    (row) =>
+                      user.role !== "representative" ||
+                      representativeCanView(row.STATUS_NAME),
+                  )
+                  .map(
+                    (row) =>
+                      '<option value="' +
+                      esc(row.STATUS_NAME) +
+                      '">' +
+                      esc(row.STATUS_NAME) +
+                      "</option>",
+                  )
+                  .join("")}
               </select>
             </label>
+            <button
+              type="button"
+              id="application-clear-filters"
+              class="secondary"
+            >
+              Clear filters
+            </button>
           </div>
-          <p id="application-count" class="form-help" role="status"></p>
-          ${
-            user.role === "learner"
-              ? learnerApplicationCards(applications)
-              : table(
-                  ["Learner", "Qualification", "Status", "Actions"],
-                  applications.map(
-                    (a) => /* HTML */ `
-                      <tr
-                        data-application-status="${esc(a.status)}"
-                        data-application-search="${esc([a.learnerName, a.offering.qualification, a.offering.university].join(" ").toLowerCase())}"
-                      >
-                        <th>${esc(a.learnerName)}</th>
-                        <td>
-                          ${esc(a.offering.qualification)}
-                          <small class="cell-note">
-                            ${esc(a.offering.university)} · ${a.ACADEMIC_YEAR}
-                          </small>
-                        </td>
-                        <td>
-                          ${badge(a.status)}${user.role === "representative" ? `<small class="cell-note">${esc({ Submitted: "Waiting for career educator screening", "Screened by Career Teacher": "Ready for a university review", "Provisionally Accepted": "Next: verify final matric evidence", "Final Matric Verified": "Next: record the final admission decision", Admitted: "Admission completed", Rejected: "Application decision completed", "Offer Revoked": "Offer revocation completed" }[a.status] || "Open the application to review its next step")}</small>` : ""}
-                        </td>
-                        <td>
-                          <button
-                            class="secondary compact"
-                            data-history="${a.APPLICATION_ID}"
-                          >
-                            Timeline
-                          </button>
-                          ${user.role === "representative" || user.role === "teacher" ? `<button class="compact" data-review="${esc(a.APPLICATION_ID)}">${user.role === "teacher" && a.status === "Submitted" ? "Review before screening" : ["Admitted", "Rejected", "Offer Revoked"].includes(a.status) ? "View application" : "Review application"}</button>` : ""}
-                        </td>
-                      </tr>
-                    `,
-                  ),
-                )
-          }
+          <p
+            id="application-count"
+            class="form-help"
+            role="status"
+            tabindex="-1"
+          ></p>
+          <div id="application-list-results">
+            ${applicationRowsMarkup(false)}
+          </div>
+          <nav
+            class="actions application-pagination"
+            id="application-pagination"
+            aria-label="Application pages"
+          >
+            <button type="button" id="application-prev" class="secondary">
+              Previous page
+            </button>
+            <span id="application-page-label" class="muted"></span>
+            <button type="button" id="application-next" class="secondary">
+              Next page
+            </button>
+          </nav>
         </section>
         <section class="panel" id="detail" aria-live="polite" hidden></section>
       `,
   );
-  const filterApplications = () => {
-    const query = document
-      .querySelector("#application-search")
-      .value.trim()
-      .toLowerCase();
-    const status = document.querySelector("#application-status-filter").value;
-    let visible = 0;
-    document.querySelectorAll("[data-application-status]").forEach((row) => {
-      row.hidden = Boolean(
-        (query && !row.dataset.applicationSearch.includes(query)) ||
-        (status && row.dataset.applicationStatus !== status),
+  const search = document.querySelector("#application-search"),
+    statusFilter = document.querySelector("#application-status-filter");
+  const list = document.querySelector("#application-list-results"),
+    count = document.querySelector("#application-count");
+  const previous = document.querySelector("#application-prev"),
+    next = document.querySelector("#application-next");
+  const pageLabel = document.querySelector("#application-page-label");
+  function updatePageControls() {
+    const total = pagination.total,
+      first = total ? (pagination.page - 1) * pagination.pageSize + 1 : 0,
+      last = total ? first + applications.length - 1 : 0;
+    count.textContent = total
+      ? "Showing " +
+        (first === last ? first : first + "–" + last) +
+        " of " +
+        total +
+        (total === 1 ? " application" : " applications")
+      : "0 of 0 applications — no applications match your filters.";
+    pageLabel.textContent =
+      "Page " + pagination.page + " of " + pagination.totalPages;
+    previous.disabled = pagination.page <= 1;
+    next.disabled = pagination.page >= pagination.totalPages;
+    document.querySelector("#application-pagination").hidden =
+      pagination.totalPages <= 1;
+  }
+  async function loadPage(target = 1, focusResult = false) {
+    clearTimeout(searchTimer);
+    const generation = ++loadGeneration;
+    reviewGeneration++;
+    const detail = document.querySelector("#detail");
+    detail.hidden = true;
+    detail.replaceChildren();
+    const filters = { q: search.value.trim(), status: statusFilter.value };
+    count.textContent = "Loading matching applications…";
+    list.inert = true;
+    list.setAttribute("aria-busy", "true");
+    previous.disabled = next.disabled = true;
+    try {
+      const result = await request(
+        "/api/applications?" +
+          new URLSearchParams({
+            page: String(target),
+            pageSize: "20",
+            ...filters,
+          }),
       );
-      if (!row.hidden) visible++;
+      if (generation !== loadGeneration) return;
+      applications = result.applications;
+      pagination = result.pagination;
+      list.innerHTML = applicationRowsMarkup(
+        Boolean(filters.q || filters.status),
+      );
+      updatePageControls();
+      if (focusResult) count.focus();
+    } catch (error) {
+      if (generation !== loadGeneration) return;
+      applications = [];
+      list.innerHTML =
+        '<p class="notice">Could not load matching applications. Change or clear the filters to retry.</p>';
+      count.textContent = "Applications could not be loaded.";
+      feedback(error.message || "Could not load applications.");
+    } finally {
+      if (generation === loadGeneration) {
+        list.inert = false;
+        list.removeAttribute("aria-busy");
+      }
+    }
+  }
+  search.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    loadGeneration++;
+    reviewGeneration++;
+    const detail = document.querySelector("#detail");
+    detail.hidden = true;
+    detail.replaceChildren();
+    list.inert = true;
+    count.textContent = "Preparing search…";
+    searchTimer = setTimeout(() => loadPage(1), 250);
+  });
+  statusFilter.addEventListener("change", () => loadPage(1));
+  previous.addEventListener("click", () => loadPage(pagination.page - 1, true));
+  next.addEventListener("click", () => loadPage(pagination.page + 1, true));
+  document
+    .querySelector("#application-clear-filters")
+    .addEventListener("click", () => {
+      search.value = "";
+      statusFilter.value = "";
+      search.focus();
+      loadPage(1);
     });
-    document.querySelector("#application-count").textContent =
-      visible +
-      " of " +
-      applications.length +
-      " applications" +
-      (visible === 0 ? " — no applications match your filters." : "");
-  };
-  document
-    .querySelector("#application-search")
-    .addEventListener("input", filterApplications);
-  document
-    .querySelector("#application-status-filter")
-    .addEventListener("change", filterApplications);
-  filterApplications();
-  document.querySelectorAll("[data-supply]").forEach((b) =>
-    b.addEventListener(
-      "click",
-      guard(async () => {
-        const app = applications.find(
-          (a) => String(a.APPLICATION_ID) === b.dataset.supply,
-        );
-        const name = ["Submitted", "Screened by Career Teacher"].includes(
-          app.status,
-        )
-          ? "Grade 11 Final"
-          : "Grade 12 Final (NSC)";
-        const exam = catalog.examTypes.find((e) => e.EXAM_TYPE_NAME === name);
-        if (!exam)
-          throw new Error("Required examination milestone is not configured.");
-        const result = await request(
-          "/api/results?examTypeId=" + exam.EXAM_TYPE_ID,
-        );
-        const out = await request(
-          "/api/applications/" + b.dataset.supply + "/supply-results",
-          "POST",
-          {
-            examTypeId: exam.EXAM_TYPE_ID,
-            resultVersion: result.resultVersion,
-            reviewToken: app.reviewToken,
-          },
-        );
-        await applicationsPage();
-        feedback(out.message);
-      }),
-    ),
-  );
-  document.querySelectorAll("[data-history]").forEach((b) =>
-    b.addEventListener(
-      "click",
-      guard(async () => {
-        const generation = ++reviewGeneration;
-        const app = applications.find(
-          (a) => String(a.APPLICATION_ID) === b.dataset.history,
-        );
-        const out = await request(
-            "/api/applications/" + b.dataset.history + "/timeline",
-          ),
-          detail = document.querySelector("#detail");
-        if (generation !== reviewGeneration) return;
-        detail.hidden = false;
+  updatePageControls();
+  async function openSupply(app) {
+    const generation = ++reviewGeneration,
+      detail = document.querySelector("#detail");
+    detail.hidden = false;
+    detail.innerHTML =
+      "<h2>Checking current evidence</h2><p>Checking the saved verified examination version…</p>";
+    let context;
+    try {
+      context = await request(
+        "/api/applications/" + app.APPLICATION_ID + "/supply-context",
+      );
+    } catch (error) {
+      if (generation === reviewGeneration)
         detail.innerHTML =
-          /* HTML */ `<h2 tabindex="-1" id="timeline-title">Application timeline</h2><p>${esc(app?.offering.qualification)} · ${esc(app?.offering.university)}</p><p class="muted">This timeline records internal Varsity Vault workflow activity, not submission to an external university portal.</p><ol class="timeline">` +
-          out.timeline
+          "<h2>Evidence check unavailable</h2><p>Open the application again to refresh its current evidence status.</p>";
+      throw error;
+    }
+    if (generation !== reviewGeneration) return;
+    detail.innerHTML = `<h2 id="supply-title" tabindex="-1">Review evidence to attach</h2><p><strong>${esc(app.offering.qualification)}</strong> · ${esc(context.currentStatus)}</p>
+      ${context.examName ? `<p>Required milestone: <strong>${esc(context.examName)}</strong></p>` : ""}
+      <p class="notice">${esc(context.reason)}</p>
+      ${context.examName ? `<p>Saved results: ${context.complete ? "Complete" : "Incomplete"} · ${context.verified ? "Verified by your educator" : "Awaiting verification"}${context.resultVersion ? " · Version " + esc(context.resultVersion) : ""}</p>` : ""}
+      <p class="muted">Attaching the current verified version updates your internal application evidence only. It does not send an external university application.</p>
+      <div class="actions">${context.canSupply ? '<button type="button" id="confirm-supply">Attach current verified results</button>' : ""}
+      ${context.examTypeId ? '<a class="button-link secondary" href="/learner/results.html?examTypeId=' + encodeURIComponent(context.examTypeId) + '">Review saved results</a>' : ""}
+      <button type="button" class="secondary" id="refresh-supply">Refresh evidence check</button></div>`;
+    detail.querySelector("#supply-title").focus();
+    detail.scrollIntoView?.({ block: "nearest" });
+    detail.querySelector("#refresh-supply").addEventListener(
+      "click",
+      guard(() => openSupply(app)),
+    );
+    detail.querySelector("#confirm-supply")?.addEventListener(
+      "click",
+      guard(async (event) => {
+        if (generation !== reviewGeneration) return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const out = await request(
+            "/api/applications/" + app.APPLICATION_ID + "/supply-results",
+            "POST",
+            {
+              examTypeId: context.examTypeId,
+              resultVersion: context.resultVersion,
+              reviewToken: context.reviewToken,
+            },
+          );
+          await loadPage(pagination.page);
+          feedback(out.message);
+        } catch (error) {
+          button.disabled = false;
+          throw error;
+        }
+      }),
+    );
+  }
+  async function openTimeline(app) {
+    const generation = ++reviewGeneration;
+    const out = await request(
+        "/api/applications/" + app.APPLICATION_ID + "/timeline",
+      ),
+      detail = document.querySelector("#detail");
+    if (generation !== reviewGeneration) return;
+    detail.hidden = false;
+    detail.innerHTML =
+      /* HTML */ `<h2 tabindex="-1" id="timeline-title">Application timeline</h2><p>${esc(app?.offering.qualification)} · ${esc(app?.offering.university)}</p><p class="muted">This timeline records internal Varsity Vault workflow activity, not submission to an external university portal.</p><ol class="timeline">` +
+      out.timeline
+        .map(
+          (t) => /* HTML */ `
+            <li>
+              <strong>${esc(t.status)}</strong>
+              <span>${esc(dashboardDate(t.ACTION_DATE))}</span>
+            </li>
+          `,
+        )
+        .join("") +
+      "</ol>" +
+      (out.resultBindings?.length
+        ? "<h3>Result versions supplied</h3><ul>" +
+          out.resultBindings
             .map(
-              (t) => /* HTML */ `
-                <li>
-                  <strong>${esc(t.status)}</strong>
-                  <span>${esc(dashboardDate(t.ACTION_DATE))}</span>
-                </li>
-              `,
+              (v) =>
+                "<li>Result version " +
+                v.resultVersion +
+                " · " +
+                esc(
+                  catalog.examTypes.find(
+                    (e) => String(e.EXAM_TYPE_ID) === String(v.examId),
+                  )?.EXAM_TYPE_NAME || "Milestone",
+                ) +
+                " · " +
+                esc(v.recordedAt) +
+                "</li>",
             )
             .join("") +
-          "</ol>" +
-          (out.resultBindings?.length
-            ? "<h3>Result versions supplied</h3><ul>" +
-              out.resultBindings
-                .map(
-                  (v) =>
-                    "<li>Result version " +
-                    v.resultVersion +
-                    " · " +
-                    esc(
-                      catalog.examTypes.find(
-                        (e) => String(e.EXAM_TYPE_ID) === String(v.examId),
-                      )?.EXAM_TYPE_NAME || "Milestone",
-                    ) +
-                    " · " +
-                    esc(v.recordedAt) +
-                    "</li>",
-                )
-                .join("") +
-              "</ul>"
-            : "");
-        detail.querySelector("#timeline-title")?.focus();
-        detail.scrollIntoView?.({ block: "nearest" });
-      }),
-    ),
-  );
+          "</ul>"
+        : "");
+    detail.querySelector("#timeline-title")?.focus();
+    detail.scrollIntoView?.({ block: "nearest" });
+  }
   async function openReview(app) {
     const generation = ++reviewGeneration;
     const detail = document.querySelector("#detail");
@@ -3464,22 +3600,31 @@ async function applicationsPage() {
             reviewToken: review.reviewToken,
           },
         );
-        await applicationsPage();
+        await loadPage(pagination.page);
         feedback(out.message);
       }),
     );
   }
-  document.querySelectorAll("[data-review]").forEach((button) => {
-    button.addEventListener(
-      "click",
-      guard(async () => {
-        const app = applications.find(
-          (a) => String(a.APPLICATION_ID) === button.dataset.review,
-        );
-        await openReview(app);
-      }),
-    );
-  });
+  list.addEventListener(
+    "click",
+    guard(async (event) => {
+      const button = event.target.closest?.(
+        "button[data-supply],button[data-history],button[data-review]",
+      );
+      if (!button || !list.contains(button) || list.inert) return;
+      const id =
+        button.dataset.supply ||
+        button.dataset.history ||
+        button.dataset.review;
+      const application = applications.find(
+        (a) => String(a.APPLICATION_ID) === id,
+      );
+      if (!application) return;
+      if (button.dataset.supply) await openSupply(application);
+      else if (button.dataset.history) await openTimeline(application);
+      else if (button.dataset.review) await openReview(application);
+    }),
+  );
 }
 function pathwayProgress() {
   try {

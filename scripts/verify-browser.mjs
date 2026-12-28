@@ -427,6 +427,30 @@ try {
     await page.locator("#detail").innerText(),
     /not submission to an external university portal/,
   );
+  await page.locator("[data-supply]").click();
+  await page.locator("#supply-title").waitFor();
+  assert.match(
+    await page.locator("#detail").innerText(),
+    /Open Results to review the current saved examination version/,
+  );
+  assert.equal(await page.locator("#confirm-supply").count(), 0);
+  await page.getByRole("link", { name: "Review saved results" }).click();
+  await page.locator("[data-mark]").first().waitFor();
+  await page.goto(url + "/learner/applications.html");
+  await page.locator("[data-supply]").click();
+  await page.locator("#confirm-supply").waitFor();
+  await checkAccessibility(page, "Learner supply evidence confirmation");
+  await page.locator("#confirm-supply").click();
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#feedback")
+      ?.textContent.includes("Verified result version attached"),
+  );
+  await page.locator("[data-supply]").click();
+  await page.locator("#supply-title").waitFor();
+  assert.match(await page.locator("#detail").innerText(), /already attached/);
+  assert.equal(await page.locator("#confirm-supply").count(), 0);
+
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -729,6 +753,65 @@ try {
     /UCT's 2027 prospectus/,
   );
   await checkAccessibility(nextPage, "Learner repeat-context comparison");
+  // Real pagination UI behavior, with isolated in-memory synthetic rows only.
+  for (let i = 1; i <= 22; i++) {
+    const q = await db.insert("QUALIFICATIONS", {
+      QUAL_NAME: "Test tracker page " + String(i).padStart(2, "0"),
+      PROGRAM_ID: prog.PROGRAM_ID,
+    });
+    const o = await db.insert("UNI_QUALIFICATIONS", {
+      UNIVERSITY_ID: university.UNIVERSITY_ID,
+      QUAL_ID: q.QUAL_ID,
+      APPLICATION_CLOSING_DATE: "2027-10-01",
+    });
+    await db.insert("APPLICATIONS", {
+      LEARNER_ID: learner.PERSON_ID,
+      UNI_QUAL_ID: o.UNI_QUAL_ID,
+      APPLICATION_DATE: "2026-12-28",
+      ACADEMIC_YEAR: 2028,
+      STUDY_MODE_ID: studyMode.STUDY_MODE_ID,
+      STATUS_ID: submitted.STATUS_ID,
+    });
+  }
+  await nextPage.goto(url + "/learner/applications.html");
+  await nextPage.locator(".learner-application-card").nth(19).waitFor();
+  assert.equal(await nextPage.locator(".learner-application-card").count(), 20);
+  assert.match(
+    await nextPage.locator("#application-page-label").innerText(),
+    /Page 1 of 2/,
+  );
+  await nextPage.locator("#application-next").click();
+  await nextPage.waitForFunction(() =>
+    document
+      .querySelector("#application-page-label")
+      ?.textContent.includes("Page 2 of 2"),
+  );
+  assert.equal(await nextPage.locator(".learner-application-card").count(), 4);
+  await nextPage.locator("#application-search").fill("tracker page 22");
+  await nextPage.waitForFunction(() =>
+    document
+      .querySelector("#application-count")
+      ?.textContent.includes("of 1 application"),
+  );
+  assert.equal(await nextPage.locator(".learner-application-card").count(), 1);
+  assert.match(
+    await nextPage.locator(".learner-application-card").innerText(),
+    /Test tracker page 22/,
+  );
+  await nextPage.setViewportSize({ width: 390, height: 844 });
+  await checkAccessibility(nextPage, "Learner paginated applications mobile");
+  assert.equal(
+    await nextPage.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await nextPage.locator("#application-clear-filters").click();
+  await nextPage.locator(".learner-application-card").nth(19).waitFor();
+  assert.match(
+    await nextPage.locator("#application-page-label").innerText(),
+    /Page 1 of 2/,
+  );
   await nextCtx.close();
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log(

@@ -83,6 +83,21 @@ export async function snapshot(db, personId, learnerId, examId) {
     rows,
   });
 }
+export async function currentResultVersion(db, learnerId, examId) {
+  const rows = (
+    await db.list("LEARNER_RESULTS", {
+      LEARNER_ID: learnerId,
+      EXAM_TYPE_ID: examId,
+    })
+  ).sort((a, b) => Number(a.SUBJECT_ID) - Number(b.SUBJECT_ID));
+  const latest = (
+    await records(db, "admissions.results", `${learnerId}:${examId}`)
+  ).at(-1);
+  return latest &&
+    digest(JSON.stringify(latest.rows)) === digest(JSON.stringify(rows))
+    ? latest
+    : null;
+}
 export async function reviewVersion(db, app) {
   const learner = (await db.list("LEARNERS", { PERSON_ID: app.LEARNER_ID }))[0];
   const rows = (
@@ -101,7 +116,14 @@ export async function reviewVersion(db, app) {
   const policies = await db.list("security.Policies", {
     UNI_QUAL_ID: app.UNI_QUAL_ID,
   });
-  return digest(JSON.stringify({ app, rows, docs, policies }));
+  const bindings = (
+    await records(db, "admissions.binding", String(app.APPLICATION_ID))
+  ).map(({ version, examId, resultVersion }) => ({
+    version,
+    examId,
+    resultVersion,
+  }));
+  return digest(JSON.stringify({ app, rows, docs, policies, bindings }));
 }
 export function requireVersion(actual, expected) {
   if (typeof expected !== "string" || actual !== expected)
