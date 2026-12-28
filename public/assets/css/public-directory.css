@@ -289,3 +289,9 @@
 }
 
 .directory-plan-heading .landing-kicker {color:#76551e;}
+
+/* In-flow shortcuts keep the selected count and comparison reachable on mobile
+   without a fixed overlay obscuring content or keyboard focus. */
+.directory-shortlist-jump { min-height: 44px; }
+#directory-plan { scroll-margin-top: 20px; }
+#directory-plan-title:focus-visible { outline: 2px solid #551516; outline-offset: 5px; }

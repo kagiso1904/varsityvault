@@ -11,9 +11,10 @@ changes in this integration.
 ## What a learner can use
 
 The public finder is a genuine planning service: anyone can explore 26
-university profiles, search 263 non-exhaustive programme references, filter by
-province/institution and school-leaver versus tertiary progression, compare
-three shortlisted references, open shareable exact programme references,
+university profiles, search 263 non-exhaustive programme references (exact
+institution names/codes first), filter by province/institution and school-leaver
+versus tertiary progression, jump directly to the three-item shortlist from
+a selected result and compare three shortlisted references, open shareable exact programme references,
 download a generic checklist and open official university sites. It collects no student information. The public-only static
 build uses the same sources, without a login, database, uploads, test records,
 or an external applications API. It is the most practical first release

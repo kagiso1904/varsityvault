@@ -335,6 +335,14 @@ try {
   await checkAccessibility(gpage, "Public shared exact programme");
   await gpage.locator(".directory-card button[data-shortlist-key]").click();
   assert.equal(await gpage.locator(".directory-plan-card").count(), 1);
+  await gpage
+    .locator(".directory-card")
+    .getByRole("button", { name: "View shortlist (1 of 3)" })
+    .click();
+  assert.equal(
+    await gpage.evaluate(() => document.activeElement.id),
+    "directory-plan-title",
+  );
   await checkAccessibility(gpage, "Public progression reference and shortlist");
   await gpage.locator("#directory-plan-clear").click();
   await gpage.locator("#directory-clear").click();

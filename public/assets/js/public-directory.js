@@ -240,14 +240,31 @@ function sourceActions(ref, u) {
   actions.append(share);
   return actions;
 }
+function focusShortlist() {
+  const heading = byId("directory-plan-title");
+  heading.focus({ preventScroll: true });
+  byId("directory-plan").scrollIntoView({
+    block: "start",
+    behavior: "instant",
+  });
+}
 function setShortlistButton(button, ref) {
   const selected = shortlist.has(referenceKey(ref));
-  button.textContent = selected ? "Remove from shortlist" : "Add to shortlist";
+  button.textContent = selected
+    ? "Remove from shortlist"
+    : shortlist.size >= 3
+      ? "Shortlist full — review options"
+      : "Add to shortlist";
   button.setAttribute(
     "aria-label",
     button.textContent + " — " + ref.qualification,
   );
   button.setAttribute("aria-pressed", String(selected));
+  const jump = button.parentElement?.querySelector(".directory-shortlist-jump");
+  if (jump) {
+    jump.hidden = !selected;
+    jump.textContent = "View shortlist (" + shortlist.size + " of 3)";
+  }
 }
 function refreshShortlistButtons() {
   cardGrid.querySelectorAll("button[data-shortlist-key]").forEach((button) => {
@@ -263,6 +280,7 @@ function toggleShortlist(ref, u, button) {
   else if (shortlist.size >= 3) {
     byId("directory-plan-status").textContent =
       "You have selected three programmes. Remove one before adding another.";
+    focusShortlist();
     return;
   } else shortlist.set(key, { ref, u });
   if (button) setShortlistButton(button, ref);
@@ -340,9 +358,17 @@ function createProgrammeCard(ref, u) {
   const button = element("button", null, "secondary");
   button.type = "button";
   button.dataset.shortlistKey = referenceKey(ref);
-  setShortlistButton(button, ref);
+  const jump = element(
+    "button",
+    "View shortlist",
+    "secondary directory-shortlist-jump",
+  );
+  jump.type = "button";
+  jump.hidden = true;
+  jump.addEventListener("click", focusShortlist);
   button.addEventListener("click", () => toggleShortlist(ref, u, button));
-  actions.prepend(button);
+  actions.prepend(button, jump);
+  setShortlistButton(button, ref);
   card.append(actions);
   return card;
 }
@@ -449,6 +475,20 @@ function render() {
             )
           );
         });
+  if (q) {
+    const rank = (item) => {
+      if (mode === "universities") {
+        if ([norm(item.name), norm(item.shortName)].includes(q)) return 0;
+        if (norm(item.name).startsWith(q)) return 1;
+        return 2;
+      }
+      if ([norm(item.programmeCode), norm(item.qualification)].includes(q))
+        return 0;
+      if (norm(item.qualification).startsWith(q)) return 1;
+      return 2;
+    };
+    rows.sort((a, b) => rank(a) - rank(b));
+  }
   cardGrid.replaceChildren(
     ...rows
       .slice(0, limit)

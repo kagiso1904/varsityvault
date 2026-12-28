@@ -10,11 +10,11 @@ institutional rules for the private records workspace are being established.
 
 - 26 university profiles; 260 bundled non-exhaustive programme references
   plus three separately source-checked WSU programme-page references.
-- Search by university, province, qualification and known programme code;
+- Search by university, province, qualification and known programme code; exact names and codes rank before broader matches.
   filter school-leaver and tertiary progression routes. Each institution has its official website link; application-information links additionally distinguish retrieved pages, indexed pages and homepage-only fallback.
 - Compare up to three public programme references and download a checklist
   of facts, questions, official links and exact shareable reference links.
-  Choices are in page memory only. An explicit reference link contains only
+  Choices are in page memory only. Selected result cards have an in-flow shortcut to the shortlist with keyboard focus; attempting to add a fourth opens the existing three choices and explains how to remove one, without an overlay. An explicit reference link contains only
   a known public programme identifier in a URL fragment (never search text,
   marks or account data); the fragment opens one exact reference. Retired or
   malformed references show a plain recovery notice, and filters clear the

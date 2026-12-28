@@ -85,15 +85,17 @@ try {
   await page.locator(".directory-card").nth(11).waitFor();
   await page.locator("#directory-query").fill("University of Pretoria");
   // Other universities can have Pretoria campuses; select the exact name.
-  const pretoriaCard = page
-    .locator(".directory-card")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "University of Pretoria",
-        exact: true,
-      }),
-    });
+  const pretoriaCard = page.locator(".directory-card").filter({
+    has: page.getByRole("heading", {
+      name: "University of Pretoria",
+      exact: true,
+    }),
+  });
   assert.equal(await pretoriaCard.count(), 1);
+  assert.equal(
+    await page.locator(".directory-card h2").first().innerText(),
+    "University of Pretoria",
+  );
   const olderGuide = pretoriaCard.getByRole("link", {
     name: "Earlier official 2026 application guide (PDF)",
   });
@@ -138,6 +140,14 @@ try {
   assert.match(await page.locator(".directory-card").innerText(), /W60020/);
   await axe("Public-only shared programme reference");
   await page.locator(".directory-card button[data-shortlist-key]").click();
+  const jump = page
+    .locator(".directory-card")
+    .getByRole("button", { name: "View shortlist (1 of 3)" });
+  await jump.click();
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    "directory-plan-title",
+  );
   await page.locator("#directory-route").selectOption("school_leaver");
   assert.equal(await page.evaluate(() => location.hash), "");
   await page.locator("#directory-query").fill("ict app dev");
@@ -155,7 +165,12 @@ try {
   const another = page
     .locator(".directory-card button[data-shortlist-key][aria-pressed='false']")
     .first();
+  assert.match(await another.innerText(), /Shortlist full/);
   await another.click();
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    "directory-plan-title",
+  );
   assert.match(
     await page.locator("#directory-plan-status").innerText(),
     /Remove one/,
