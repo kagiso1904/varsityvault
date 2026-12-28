@@ -8,6 +8,11 @@ import {
   hasCurrentAdmissionSource,
 } from "/shared/scoring/provenance.js";
 import { assessSubjects } from "/shared/scoring/subjects.js";
+import {
+  comparisonPlanKey,
+  sanitizeComparisonPlan,
+  planningChecklist,
+} from "/shared/scoring/planner-export.js";
 import { reconcileResultDraftRows } from "/shared/scoring/results-draft.js";
 import {
   readPrivateDraft,
@@ -424,7 +429,12 @@ function shell() {
       )
         return;
       await request("/api/auth/logout", "POST", {});
-      if (user.role === "learner") clearOwnPrivateDrafts();
+      if (user.role === "learner") {
+        clearOwnPrivateDrafts();
+        try {
+          sessionStorage.removeItem(comparisonPlanKey(user.personId));
+        } catch {}
+      }
       location.assign("/");
     }),
   );
@@ -1943,19 +1953,54 @@ async function comparisonPage() {
     <p id="compare-match-count" role="status" class="muted">${sortedOfferings.length} programmes</p>
     <div class="fields"><label>Examination milestone<select id="compare-exam">${select(catalog.examTypes, "EXAM_TYPE_ID", "EXAM_TYPE_NAME")}</select></label>
     ${[1, 2, 3].map((i) => `<label>Programme ${i}<select data-compare-choice aria-describedby="compare-selected-${i}">${options()}</select><small id="compare-selected-${i}" class="muted selected-programme"></small></label>`).join("")}</div>
-    <div class="actions"><button id="run-compare" type="button">Compare saved results</button><button id="clear-compare" type="button" class="secondary">Clear choices</button></div>
+    <div class="actions"><button id="run-compare" type="button">Compare saved results</button><button id="clear-compare" type="button" class="secondary">Clear choices</button><button id="export-compare" type="button" class="secondary" disabled>Download planning checklist</button></div><p class="muted">Choices stay in this browser tab until sign-out. The downloadable checklist contains programme names, linked sources and generic document requirements only; it excludes your personal marks and document status.</p>
     <div id="comparison-results" aria-live="polite"></div>`;
   main.insertBefore(planner, document.querySelector("#feedback"));
   const compareResult = planner.querySelector("#comparison-results");
   const choices = [...planner.querySelectorAll("[data-compare-choice]")];
   const compareSearch = planner.querySelector("#compare-search");
   const params = new URLSearchParams(location.search);
+  const allowedOffers = sortedOfferings.map((o) => o.UNI_QUAL_ID);
+  const allowedExams = catalog.examTypes.map((e) => e.EXAM_TYPE_ID);
+  const planKey = comparisonPlanKey(user.personId);
+  let stored = {};
+  try {
+    stored = JSON.parse(sessionStorage.getItem(planKey) || "{}");
+  } catch {}
+  let plan = sanitizeComparisonPlan(stored, allowedOffers, allowedExams);
   const requested = params.get("offeringId");
-  if (sortedOfferings.some((o) => String(o.UNI_QUAL_ID) === requested))
-    choices[0].value = requested;
-  const preferredExam = params.get("examTypeId") || rememberedExam();
-  if (catalog.examTypes.some((e) => String(e.EXAM_TYPE_ID) === preferredExam))
+  if (allowedOffers.map(String).includes(requested))
+    plan.offeringIds = [
+      requested,
+      ...plan.offeringIds.filter((x) => x !== requested),
+    ].slice(0, 3);
+  choices.forEach(
+    (choice, index) => (choice.value = plan.offeringIds[index] || ""),
+  );
+  const preferredExam =
+    params.get("examTypeId") || plan.examTypeId || rememberedExam();
+  if (allowedExams.map(String).includes(preferredExam))
     planner.querySelector("#compare-exam").value = preferredExam;
+  let reviewed = null;
+  const exportButton = planner.querySelector("#export-compare");
+  function persistChoices() {
+    const value = sanitizeComparisonPlan(
+      {
+        offeringIds: choices.map((c) => c.value),
+        examTypeId: planner.querySelector("#compare-exam").value,
+      },
+      allowedOffers,
+      allowedExams,
+    );
+    try {
+      sessionStorage.setItem(planKey, JSON.stringify(value));
+    } catch {}
+  }
+  function discardComparison() {
+    reviewed = null;
+    exportButton.disabled = true;
+  }
+  persistChoices();
   function showSelectedProgrammes() {
     choices.forEach((choice, index) => {
       const o = sortedOfferings.find(
@@ -1970,6 +2015,8 @@ async function comparisonPage() {
   let compareGeneration = 0;
   const invalidateComparison = () => {
     showSelectedProgrammes();
+    persistChoices();
+    discardComparison();
     compareGeneration++;
     compareResult.textContent = "Selection changed. Run the comparison again.";
   };
@@ -2000,6 +2047,10 @@ async function comparisonPage() {
     planner.querySelector("#compare-match-count").textContent =
       sortedOfferings.length + " programmes";
     showSelectedProgrammes();
+    discardComparison();
+    try {
+      sessionStorage.removeItem(planKey);
+    } catch {}
     compareGeneration++;
     compareResult.textContent = "Choices cleared.";
   });
@@ -2016,6 +2067,7 @@ async function comparisonPage() {
         compareResult.textContent = "Select at least two different programmes.";
         return;
       }
+      discardComparison();
       compareResult.textContent = "Comparing saved results…";
       let response;
       try {
@@ -2033,6 +2085,8 @@ async function comparisonPage() {
         return;
       }
       if (revision !== compareGeneration) return;
+      reviewed = response.comparisons;
+      exportButton.disabled = !Array.isArray(reviewed) || !reviewed.length;
       compareResult.innerHTML =
         `<p class="muted"><strong>${esc(response.exam)}</strong> · ${esc(response.resultStatus)}. Each score follows that programme’s own calculation scale.</p><div class="comparison-grid">` +
         response.comparisons
@@ -2067,6 +2121,20 @@ async function comparisonPage() {
       icons();
     }),
   );
+  exportButton.addEventListener("click", () => {
+    if (!reviewed?.length) return;
+    const blob = new Blob([planningChecklist(reviewed)], {
+      type: "text/plain;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "varsity-vault-study-plan-2028.txt";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   icons();
 }
 async function requirements() {
@@ -2914,18 +2982,22 @@ function applicationEvidenceMarkup(out) {
       .map(
         (ex) => /* HTML */ `
           <h3>${esc(ex.name)}</h3>
-          ${table(
-            ["Subject", "Mark", "Verification"],
-            ex.rows.map(
-              (r) => /* HTML */ `
-                <tr>
-                  <td>${esc(r.SUBJECT_NAME)}</td>
-                  <td>${r.PERCENTAGE}%</td>
-                  <td>${esc(verifiedLabel(r.VERIFICATION_STATUS_ID))}</td>
-                </tr>
-              `,
-            ),
-          )}
+          ${
+            ex.state === "awaiting verified evidence"
+              ? '<p class="notice">This milestone is not available until the learner’s saved results have been verified.</p>'
+              : table(
+                  ["Subject", "Mark", "Verification"],
+                  ex.rows.map(
+                    (r) => /* HTML */ `
+                      <tr>
+                        <td>${esc(r.SUBJECT_NAME)}</td>
+                        <td>${r.PERCENTAGE}%</td>
+                        <td>${esc(verifiedLabel(r.VERIFICATION_STATUS_ID))}</td>
+                      </tr>
+                    `,
+                  ),
+                )
+          }
         `,
       )
       .join("") +
@@ -2945,51 +3017,96 @@ function applicationEvidenceMarkup(out) {
     )
   );
 }
+const learnerApplicationStep = (status) =>
+  ({
+    Submitted:
+      "Your career educator needs to review the results and required documents. The university representative cannot access this application before screening.",
+    "Screened by Career Teacher":
+      "Your educator completed screening. The assigned university representative can review the verified evidence.",
+    "Provisionally Accepted":
+      "Prepare your final NSC result and certificate for verification. Check the university's official process for any other steps.",
+    "Final Matric Verified":
+      "Final evidence has been verified. The assigned representative can record the internal final decision.",
+    Admitted:
+      "An internal admission decision is recorded. Follow the institution’s official instructions for the formal offer and registration.",
+    Rejected:
+      "An internal decision is recorded. Check the official university process and discuss alternatives with your educator.",
+    "Offer Revoked":
+      "An internal offer revocation is recorded. Contact the institution through its official process for clarification.",
+  })[status] || "Open the timeline for the recorded status.";
+
+function learnerApplicationCards(applications) {
+  if (!applications.length)
+    return '<div class="notice"><h3>No internal applications yet</h3><p>Prepare your university shortlist and compare programme requirements. You can use the planner while waiting for current sources to be reviewed.</p></div>';
+  return (
+    '<div class="learner-application-grid">' +
+    applications
+      .map((a) => {
+        const qualification = a.offering.qualification;
+        const search = [qualification, a.offering.university]
+          .join(" ")
+          .toLowerCase();
+        const mode = catalog.studyModes.find(
+          (m) => String(m.STUDY_MODE_ID) === String(a.STUDY_MODE_ID),
+        )?.STUDY_MODE_NAME;
+        const active = !["Rejected", "Admitted", "Offer Revoked"].includes(
+          a.status,
+        );
+        return `<article class="learner-application-card" data-application-status="${esc(a.status)}" data-application-search="${esc(search)}">
+      <div class="learner-app-heading"><div><span class="section-kicker">${esc(a.offering.university)}</span><h3>${esc(qualification)}</h3></div>${badge(a.status)}</div>
+      <div class="review-meta"><p><strong>Intake</strong><br>${esc(a.ACADEMIC_YEAR)}</p><p><strong>Recorded</strong><br>${esc(dashboardDate(a.APPLICATION_DATE))}</p><p><strong>Study mode</strong><br>${esc(mode || "Not recorded")}</p></div>
+      <div class="notice"><strong>Next step</strong><p>${esc(learnerApplicationStep(a.status))}</p></div>
+      <div class="actions"><button class="secondary" data-history="${esc(a.APPLICATION_ID)}" aria-label="Timeline for ${esc(qualification)}">View timeline</button>
+      ${active ? '<button class="secondary" data-supply="' + esc(a.APPLICATION_ID) + '" aria-label="Supply verified results for ' + esc(qualification) + '">Supply verified results</button>' : ""}</div></article>`;
+      })
+      .join("") +
+    "</div>"
+  );
+}
+
 async function applicationsPage() {
   const { applications } = await request("/api/applications");
-  const allowed =
-    user.role === "teacher"
-      ? { Submitted: ["Screened by Career Teacher"] }
-      : user.role === "representative"
-        ? {
-            "Screened by Career Teacher": [
-              "Provisionally Accepted",
-              "Rejected",
-            ],
-            "Provisionally Accepted": ["Final Matric Verified"],
-            "Final Matric Verified": ["Admitted", "Offer Revoked"],
-          }
-        : {};
+  let reviewGeneration = 0;
   show(
     title(
-      page === "decisions" ? "Admission Decisions" : "Applications",
+      user.role === "learner"
+        ? "My internal applications"
+        : page === "decisions"
+          ? "Admission Decisions"
+          : "Applications",
       user.role === "representative"
-        ? "To update a status: open Review application, check the evidence, choose the next status, then save your decision."
-        : "Track verification, decisions and the permanent application timeline.",
+        ? "Review applications shared by career educators after screening, then record the next internal decision."
+        : user.role === "teacher"
+          ? "Review complete verified evidence before screening applications for university representatives."
+          : "Track verification, decisions and the internal application timeline.",
     ) +
       (user.role === "learner"
         ? /* HTML */ `
             <section class="panel" aria-labelledby="start-application-title">
               <h2 id="start-application-title">
-                ${applications.length ? "Apply to another programme" : "Start your first application"}
+                ${applications.length ? "Plan another programme" : "Plan your first application"}
               </h2>
               <p>
-                Choose a university and programme, compare your Grade 11 Final
-                results with its entry requirements, and submit your application
-                once your required documents are uploaded.
+                Compare qualifications, confirm current university requirements
+                and prepare documents. An internal application can only be
+                recorded when its current source and readiness checks pass. This
+                does not submit anything to a university's external portal.
               </p>
-              <a
-                class="button-link"
-                id="start-application"
-                href="/learner/requirements.html"
-              >
-                Start an application
-              </a>
+              <div class="actions">
+                <a
+                  class="button-link"
+                  id="start-application"
+                  href="/learner/requirements.html"
+                  >Review programme requirements</a
+                ><a class="button-link secondary" href="/learner/compare.html"
+                  >Compare programmes</a
+                >
+              </div>
             </section>
           `
         : "") +
       /* HTML */ `
-        ${user.role === "learner" ? '<p class="notice">Your saved results and documents are available automatically. Ask your career educator to verify them so that the university can review your current evidence.</p>' : ""}
+        ${user.role === "learner" ? '<p class="notice">Your educator can review saved academic evidence. University representatives only receive screened applications and relevant verified evidence. Formal university applications, offers and registration remain subject to the institution’s own processes.</p>' : ""}
         <section class="panel application-list">
           <div class="fields application-filters">
             <label>
@@ -3009,64 +3126,41 @@ async function applicationsPage() {
             </label>
           </div>
           <p id="application-count" class="form-help" role="status"></p>
-          ${table(
-            ["Learner", "Qualification", "Status", "Actions"],
-            applications.map(
-              (a) => /* HTML */ `
-                <tr
-                  data-application-status="${esc(a.status)}"
-                  data-application-search="${esc([a.learnerName, a.offering.qualification, a.offering.university].join(" ").toLowerCase())}"
-                >
-                  <th>${esc(a.learnerName)}</th>
-                  <td>
-                    ${esc(a.offering.qualification)}
-                    <small class="cell-note">
-                      ${esc(a.offering.university)} · ${a.ACADEMIC_YEAR}
-                    </small>
-                  </td>
-                  <td>
-                    ${badge(a.status)}${user.role === "representative" ? `<small class="cell-note">${esc({ Submitted: "Waiting for career educator screening", "Screened by Career Teacher": "Ready for a university review", "Provisionally Accepted": "Next: verify final matric evidence", "Final Matric Verified": "Next: record the final admission decision", Admitted: "Admission completed", Rejected: "Application decision completed", "Offer Revoked": "Offer revocation completed" }[a.status] || "Open the application to review its next step")}</small>` : ""}
-                  </td>
-                  <td>
-                    <button
-                      class="secondary compact"
-                      data-history="${a.APPLICATION_ID}"
-                    >
-                      Timeline
-                    </button>
-                    ${user.role === "learner" && !["Rejected", "Admitted", "Offer Revoked"].includes(a.status) ? `<button class="secondary compact" data-supply="${a.APPLICATION_ID}">Notify reviewer of verified results</button>` : ""}
-                    ${(user.role === "representative"
-                      ? []
-                      : allowed[a.status] || []
-                    )
-                      .map(
-                        (status) => /* HTML */ `
+          ${
+            user.role === "learner"
+              ? learnerApplicationCards(applications)
+              : table(
+                  ["Learner", "Qualification", "Status", "Actions"],
+                  applications.map(
+                    (a) => /* HTML */ `
+                      <tr
+                        data-application-status="${esc(a.status)}"
+                        data-application-search="${esc([a.learnerName, a.offering.qualification, a.offering.university].join(" ").toLowerCase())}"
+                      >
+                        <th>${esc(a.learnerName)}</th>
+                        <td>
+                          ${esc(a.offering.qualification)}
+                          <small class="cell-note">
+                            ${esc(a.offering.university)} · ${a.ACADEMIC_YEAR}
+                          </small>
+                        </td>
+                        <td>
+                          ${badge(a.status)}${user.role === "representative" ? `<small class="cell-note">${esc({ Submitted: "Waiting for career educator screening", "Screened by Career Teacher": "Ready for a university review", "Provisionally Accepted": "Next: verify final matric evidence", "Final Matric Verified": "Next: record the final admission decision", Admitted: "Admission completed", Rejected: "Application decision completed", "Offer Revoked": "Offer revocation completed" }[a.status] || "Open the application to review its next step")}</small>` : ""}
+                        </td>
+                        <td>
                           <button
                             class="secondary compact"
-                            data-transition="${a.APPLICATION_ID}"
-                            data-status="${status}"
+                            data-history="${a.APPLICATION_ID}"
                           >
-                            ${esc(user.role === "teacher" ? "Screen application" : status)}
+                            Timeline
                           </button>
-                        `,
-                      )
-                      .join("")}${
-                      user.role === "representative"
-                        ? /* HTML */ `
-                            <button
-                              class="compact"
-                              data-review="${a.APPLICATION_ID}"
-                            >
-                              ${["Admitted", "Rejected", "Offer Revoked"].includes(a.status) ? "View application" : "Review application"}
-                            </button>
-                          `
-                        : ""
-                    }
-                  </td>
-                </tr>
-              `,
-            ),
-          )}
+                          ${user.role === "representative" || user.role === "teacher" ? `<button class="compact" data-review="${esc(a.APPLICATION_ID)}">${user.role === "teacher" && a.status === "Submitted" ? "Review before screening" : ["Admitted", "Rejected", "Offer Revoked"].includes(a.status) ? "View application" : "Review application"}</button>` : ""}
+                        </td>
+                      </tr>
+                    `,
+                  ),
+                )
+          }
         </section>
         <section class="panel" id="detail" aria-live="polite" hidden></section>
       `,
@@ -3131,45 +3225,28 @@ async function applicationsPage() {
       }),
     ),
   );
-  document.querySelectorAll("[data-transition]").forEach((b) =>
-    b.addEventListener(
-      "click",
-      guard(async () => {
-        const notes = window.prompt("Decision / review notes (optional):", "");
-        if (notes === null) return;
-        const out = await request(
-          "/api/applications/" + b.dataset.transition + "/transition",
-          "POST",
-          {
-            status: b.dataset.status,
-            notes,
-            reviewToken: applications.find(
-              (a) => String(a.APPLICATION_ID) === b.dataset.transition,
-            )?.reviewToken,
-          },
-        );
-        await applicationsPage();
-        feedback(out.message);
-      }),
-    ),
-  );
   document.querySelectorAll("[data-history]").forEach((b) =>
     b.addEventListener(
       "click",
       guard(async () => {
+        const generation = ++reviewGeneration;
+        const app = applications.find(
+          (a) => String(a.APPLICATION_ID) === b.dataset.history,
+        );
         const out = await request(
             "/api/applications/" + b.dataset.history + "/timeline",
           ),
           detail = document.querySelector("#detail");
+        if (generation !== reviewGeneration) return;
         detail.hidden = false;
         detail.innerHTML =
-          /* HTML */ `<h2>Application Timeline</h2><ol class="timeline">` +
+          /* HTML */ `<h2 tabindex="-1" id="timeline-title">Application timeline</h2><p>${esc(app?.offering.qualification)} · ${esc(app?.offering.university)}</p><p class="muted">This timeline records internal Varsity Vault workflow activity, not submission to an external university portal.</p><ol class="timeline">` +
           out.timeline
             .map(
               (t) => /* HTML */ `
                 <li>
                   <strong>${esc(t.status)}</strong>
-                  <span>${esc(t.ACTION_DATE)} UTC</span>
+                  <span>${esc(dashboardDate(t.ACTION_DATE))}</span>
                 </li>
               `,
             )
@@ -3195,10 +3272,11 @@ async function applicationsPage() {
                 .join("") +
               "</ul>"
             : "");
+        detail.querySelector("#timeline-title")?.focus();
+        detail.scrollIntoView?.({ block: "nearest" });
       }),
     ),
   );
-  let reviewGeneration = 0;
   async function openReview(app) {
     const generation = ++reviewGeneration;
     const detail = document.querySelector("#detail");
@@ -3260,13 +3338,13 @@ async function applicationsPage() {
           <label>Review notes (optional)
             <textarea name="notes" maxlength="400" rows="3" placeholder="Record the reason for your decision (up to 400 characters)"></textarea>
           </label>
-          <p id="decision-action-help" class="form-help" role="status">Choose a next status to see whether the application is ready.</p><button type="submit" disabled>Save decision</button>
-          <p class="form-help">Saving records the status, your representative details, review date and decision history. The server checks the evidence again before saving.</p>
+          <p id="decision-action-help" class="form-help" role="status">Choose a next status to see whether the application is ready.</p><button type="submit" disabled>${user.role === "teacher" ? "Save screening" : "Save decision"}</button>
+          <p class="form-help">Saving records the internal status and your audit history. The server rechecks evidence and permission before saving.</p>
         </form>`
           : "<p><strong>No status update is available at this stage.</strong></p>"
       }
       <button type="button" id="refresh-application-review" class="secondary">Refresh review</button>
-      ${evidence ? applicationEvidenceMarkup(evidence) : "<p>Applicant evidence becomes available to the university representative after career educator screening.</p>"}
+      ${evidence ? applicationEvidenceMarkup(evidence) : "<p>Applicant evidence becomes available after career educator screening.</p>"}
     `;
     detail.querySelector("#review-title").focus?.({ preventScroll: true });
     detail.querySelector("#refresh-application-review").addEventListener(

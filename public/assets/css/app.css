@@ -1894,3 +1894,12 @@ body.is-auth {
 .comparison-card > h3 { font-size:1.2rem; line-height:1.35; margin-block:.25rem .75rem; }
 .comparison-card h4 { margin-block:1rem .25rem; }
 .comparison-card ul { padding-inline-start:1.1rem; }
+
+.learner-application-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap:1rem; }
+.learner-application-card { min-width:0; border:1px solid #ded7cb; border-radius:12px; background:#fff; padding:1.4rem; overflow-wrap:anywhere; }
+.learner-application-card[hidden] { display:none !important; }
+.learner-app-heading { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:.75rem; margin-bottom:.75rem; }
+.learner-app-heading h3 { margin:.35rem 0; }
+.learner-application-card .notice p { margin:.35rem 0 0; }
+.learner-application-card .review-meta { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem; }
+@media(max-width:500px){.learner-application-card .review-meta{grid-template-columns:1fr 1fr}.learner-application-card{padding:1rem}}

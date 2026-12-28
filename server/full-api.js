@@ -71,6 +71,11 @@ import { latestMilestone } from "../shared/scoring/milestones.js";
 import { assessSubjects, curriculum } from "../shared/scoring/subjects.js";
 import { attachSubjectsToResults } from "../shared/scoring/result-records.js";
 import { isRequiredBeforeProvisional } from "../shared/review/documents.js";
+import {
+  representativeCanView,
+  representativeExamNames,
+  representativeDocumentAllowed,
+} from "../shared/review/access.js";
 const bad = (message, status = 400) =>
   Object.assign(new Error(message), { status });
 const id = (x) => {
@@ -168,16 +173,30 @@ async function scopedLearner(db, u, learnerId) {
   return one(db, "LEARNERS", { PERSON_ID: learnerId });
 }
 async function scopeApp(db, u, applicationId) {
-  const a = await one(db, "APPLICATIONS", { APPLICATION_ID: applicationId }),
-    l = await one(db, "LEARNERS", { PERSON_ID: a.LEARNER_ID }),
-    o = await one(db, "UNI_QUALIFICATIONS", { UNI_QUAL_ID: a.UNI_QUAL_ID });
-  if (
-    (u.role === "learner" && !sameId(a.LEARNER_ID, u.recordId)) ||
-    (u.role === "teacher" && !sameId(l.SCHOOL_ID, u.schoolId)) ||
-    (u.role === "representative" && !sameId(o.UNIVERSITY_ID, u.universityId))
-  )
-    throw bad("Application is outside your access scope.", 403);
+  const a = await one(db, "APPLICATIONS", { APPLICATION_ID: applicationId });
+  const l = await one(db, "LEARNERS", { PERSON_ID: a.LEARNER_ID });
+  const o = await one(db, "UNI_QUALIFICATIONS", { UNI_QUAL_ID: a.UNI_QUAL_ID });
+  const allowed =
+    u.role === "admin" ||
+    (u.role === "learner" && sameId(a.LEARNER_ID, u.recordId)) ||
+    (u.role === "teacher" && u.schoolId && sameId(l.SCHOOL_ID, u.schoolId)) ||
+    (u.role === "representative" &&
+      sameId(o.UNIVERSITY_ID, u.universityId) &&
+      representativeCanView(await applicationStatus(db, a)));
+  if (!allowed) throw bad("Application not found in your access scope.", 404);
   return a;
+}
+async function applicationStatus(db, a) {
+  return (await one(db, "APPLICATION_STATUSES", { STATUS_ID: a.STATUS_ID }))
+    .STATUS_NAME;
+}
+function bindingMetadata(bindings) {
+  return bindings.map(({ examId, resultVersion, recordedAt, version }) => ({
+    examId,
+    resultVersion,
+    recordedAt,
+    version,
+  }));
 }
 async function offering(db, offeringId) {
   const o = await one(db, "UNI_QUALIFICATIONS", { UNI_QUAL_ID: offeringId }),
@@ -344,6 +363,7 @@ const representativeTransitions = {
   "Final Matric Verified": ["Admitted", "Offer Revoked"],
 };
 const decisionLabels = {
+  "Screened by Career Teacher": "Screen application",
   "Provisionally Accepted": "Provisionally accept",
   Rejected: "Reject application",
   "Final Matric Verified": "Verify final matric results",
@@ -1968,6 +1988,7 @@ export function fullApi(
         }
         comparisons.push({
           ...assessment,
+          requiredDocuments: required.map((type) => type.DOCUMENT_TYPE_NAME),
           missingDocuments,
           unverifiedDocuments,
         });
@@ -2080,17 +2101,37 @@ export function fullApi(
       const l = (await db.list("LEARNERS", { PERSON_ID: d.PERSON_ID }))[0];
       if (l && u.role === "teacher") allowed = sameId(l.SCHOOL_ID, u.schoolId);
       if (l && u.role === "representative") {
-        const apps = await db.list("APPLICATIONS", { LEARNER_ID: l.PERSON_ID });
-        for (const a of apps) {
-          const o = await offering(db, a.UNI_QUAL_ID);
-          if (
-            sameId(o.UNIVERSITY_ID, u.universityId) &&
-            !sameId(a.STATUS_ID, await statusId(db, "Submitted"))
-          )
-            allowed = true;
+        const verified = await verificationId(db, "Verified");
+        const documentType = (
+          await db.list("DOCUMENT_TYPES", {
+            DOCUMENT_TYPE_ID: d.DOCUMENT_TYPE_ID,
+          })
+        )[0];
+        if (
+          d.DOCUMENT_BLOB?.length &&
+          sameId(d.VERIFICATION_STATUS_ID, verified) &&
+          documentType
+        ) {
+          const apps = await db.list("APPLICATIONS", {
+            LEARNER_ID: l.PERSON_ID,
+          });
+          for (const a of apps) {
+            const o = await offering(db, a.UNI_QUAL_ID);
+            if (
+              sameId(o.UNIVERSITY_ID, u.universityId) &&
+              representativeDocumentAllowed(
+                await applicationStatus(db, a),
+                documentType,
+                o.config,
+              )
+            ) {
+              allowed = true;
+              break;
+            }
+          }
         }
       }
-      if (!allowed) throw bad("Document is outside your scope.", 403);
+      if (!allowed) throw bad("Document not found in your access scope.", 404);
       if (!d.DOCUMENT_BLOB?.length)
         throw bad(
           "No uploaded file is available for this document. Ask the learner to upload it again.",
@@ -2112,11 +2153,14 @@ export function fullApi(
     wrap(async (db, u) => {
       const applications = [];
       for (const row of await db.allApplications(u)) {
-        const application = await one(db, "APPLICATIONS", {
-          APPLICATION_ID: row.APPLICATION_ID,
-        });
-        const reviewToken = await reviewVersion(db, application);
-        applications.push({ ...dashboardApplication(row), reviewToken });
+        const application = dashboardApplication(row);
+        if (u.role === "learner") {
+          const raw = await one(db, "APPLICATIONS", {
+            APPLICATION_ID: row.APPLICATION_ID,
+          });
+          application.reviewToken = await reviewVersion(db, raw);
+        }
+        applications.push(application);
       }
       return { applications };
     }),
@@ -2308,12 +2352,24 @@ export function fullApi(
     wrap(async (db, u, req) => {
       const a = await scopeApp(db, u, id(req.params.id)),
         actions = await db.list("ACTIONS");
+      let bindings = await records(
+        db,
+        "admissions.binding",
+        String(a.APPLICATION_ID),
+      );
+      if (u.role === "representative") {
+        const examNames = representativeExamNames(
+          await applicationStatus(db, a),
+        );
+        const ids = new Set(
+          (await db.list("EXAM_TYPES"))
+            .filter((e) => examNames.includes(e.EXAM_TYPE_NAME))
+            .map((e) => String(e.EXAM_TYPE_ID)),
+        );
+        bindings = bindings.filter((b) => ids.has(String(b.examId)));
+      }
       return {
-        resultBindings: await records(
-          db,
-          "admissions.binding",
-          String(a.APPLICATION_ID),
-        ),
+        resultBindings: bindingMetadata(bindings),
         timeline: (
           await db.list("APPLICATION_PROCESSES", {
             APPLICATION_ID: a.APPLICATION_ID,
@@ -2333,28 +2389,58 @@ export function fullApi(
     wrap(async (db, u, req) => {
       role(u, "representative", "teacher", "admin");
       const a = await scopeApp(db, u, id(req.params.id));
-      if (
-        u.role === "representative" &&
-        sameId(a.STATUS_ID, await statusId(db, "Submitted"))
-      )
-        throw bad("Teacher screening is required before evidence review.", 403);
-      const learner = await one(db, "LEARNERS", { PERSON_ID: a.LEARNER_ID }),
-        exams = [];
-      for (const ex of await db.list("EXAM_TYPES"))
+      const learner = await one(db, "LEARNERS", { PERSON_ID: a.LEARNER_ID });
+      const representative = u.role === "representative";
+      const current = await applicationStatus(db, a);
+      const allowedNames = representative
+        ? representativeExamNames(current)
+        : null;
+      const verified = await verificationId(db, "Verified");
+      const exams = [];
+      const examRows = (await db.list("EXAM_TYPES")).filter(
+        (ex) => !allowedNames || allowedNames.includes(ex.EXAM_TYPE_NAME),
+      );
+      for (const ex of examRows) {
+        const rows = await results(db, learner.PERSON_ID, ex.EXAM_TYPE_ID);
+        const available =
+          !representative ||
+          (curriculum(rows) &&
+            rows.every((r) => sameId(r.VERIFICATION_STATUS_ID, verified)));
         exams.push({
           name: ex.EXAM_TYPE_NAME,
-          rows: await results(db, learner.PERSON_ID, ex.EXAM_TYPE_ID),
+          rows: available ? rows : [],
+          state: available ? "available" : "awaiting verified evidence",
         });
+      }
+      const allowedIds = new Set(examRows.map((e) => String(e.EXAM_TYPE_ID)));
+      let docs = await db.list("DOCUMENTS", { PERSON_ID: learner.PERSON_ID });
+      if (representative) {
+        const programme = await offering(db, a.UNI_QUAL_ID);
+        const types = new Map(
+          (await db.list("DOCUMENT_TYPES")).map((t) => [
+            String(t.DOCUMENT_TYPE_ID),
+            t,
+          ]),
+        );
+        docs = docs.filter(
+          (d) =>
+            d.DOCUMENT_BLOB?.length &&
+            sameId(d.VERIFICATION_STATUS_ID, verified) &&
+            representativeDocumentAllowed(
+              current,
+              types.get(String(d.DOCUMENT_TYPE_ID)),
+              programme.config,
+            ),
+        );
+      }
       return {
         exams,
-        resultBindings: await records(
-          db,
-          "admissions.binding",
-          String(a.APPLICATION_ID),
+        resultBindings: bindingMetadata(
+          (
+            await records(db, "admissions.binding", String(a.APPLICATION_ID))
+          ).filter((b) => allowedIds.has(String(b.examId))),
         ),
-        documents: (
-          await db.list("DOCUMENTS", { PERSON_ID: learner.PERSON_ID })
-        ).map(({ DOCUMENT_BLOB, ...d }) => d),
+        documents: docs.map(({ DOCUMENT_BLOB, ...d }) => d),
       };
     }),
   );
@@ -2467,7 +2553,7 @@ export function fullApi(
   router.get(
     "/applications/:id/review",
     wrap(async (db, u, req) => {
-      role(u, "representative");
+      role(u, "representative", "teacher");
       const a = await scopeApp(db, u, id(req.params.id));
       const current = (
         await one(db, "APPLICATION_STATUSES", { STATUS_ID: a.STATUS_ID })
@@ -2475,7 +2561,13 @@ export function fullApi(
       const statusRows = await db.list("APPLICATION_STATUSES");
       const actionRows = await db.list("ACTIONS");
       const actions = [];
-      for (const target of representativeTransitions[current] || []) {
+      const transitions =
+        u.role === "teacher"
+          ? current === "Submitted"
+            ? ["Screened by Career Teacher"]
+            : []
+          : representativeTransitions[current] || [];
+      for (const target of transitions) {
         let reason = null;
         try {
           await checkApplicationTransition(db, u, a, target);
@@ -2498,20 +2590,25 @@ export function fullApi(
         });
       }
       const explanation =
-        current === "Submitted"
-          ? "Waiting for the career educator to verify the learner’s Grade 11 results and required documents, then screen this application. A university decision is available after screening."
-          : current === "Provisionally Accepted"
-            ? "Verified Grade 12 final NSC results and a verified final certificate are required. Saved verified evidence is available automatically; no separate results attachment is needed."
-            : ["Admitted", "Rejected", "Offer Revoked"].includes(current)
-              ? "This is a completed decision. There are no further status changes in the current admissions workflow."
-              : current === "Final Matric Verified"
-                ? "Review the verified final evidence, then admit the learner if the programme requirements are met or revoke the offer."
-                : "Review the teacher-screened application and its evidence, then record a provisional acceptance or rejection.";
+        u.role === "teacher"
+          ? current === "Submitted"
+            ? "Review the learner’s verified results and required files before screening. The university representative cannot see the learner’s application or evidence before you screen it."
+            : "This application has passed the career educator screening stage. Follow the internal timeline for later decisions."
+          : current === "Submitted"
+            ? "Waiting for the career educator to verify the learner’s Grade 11 results and required documents, then screen this application. A university decision is available after screening."
+            : current === "Provisionally Accepted"
+              ? "Verified Grade 12 final NSC results and a verified final certificate are required. Saved verified evidence is available automatically; no separate results attachment is needed."
+              : ["Admitted", "Rejected", "Offer Revoked"].includes(current)
+                ? "This is a completed decision. There are no further status changes in the current admissions workflow."
+                : current === "Final Matric Verified"
+                  ? "Review the verified final evidence, then admit the learner if the programme requirements are met or revoke the offer."
+                  : "Review the teacher-screened application and its evidence, then record a provisional acceptance or rejection.";
       return {
         currentStatus: current,
         explanation,
         actions,
-        canReviewEvidence: current !== "Submitted",
+        canReviewEvidence:
+          u.role === "teacher" || representativeCanView(current),
         reviewToken: await reviewVersion(db, a),
         previousNotes: a.REVIEW_NOTES || "",
         checklist: await applicationEvidenceChecklist(db, a, current),

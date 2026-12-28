@@ -564,3 +564,59 @@ test("unsaved academic marks are tab-only, minimal and scoped to the signed-in l
     "other learners' drafts must remain untouched",
   );
 });
+
+test("shortlist sanitization and downloadable planning checklist contain no personal assessment data", async () => {
+  const { sanitizeComparisonPlan, planningChecklist } =
+    await import("../shared/scoring/planner-export.js");
+  assert.deepEqual(
+    sanitizeComparisonPlan(
+      { offeringIds: [1, 1, 2, 3, 4, 99], examTypeId: 2 },
+      [1, 2, 3, 4],
+      [1, 2],
+    ),
+    { offeringIds: ["1", "2", "3"], examTypeId: "2" },
+  );
+  const exportText = planningChecklist([
+    {
+      offering: {
+        university: "Example University",
+        qualification: "Diploma in Example",
+        APPLICATION_CLOSING_DATE: close,
+        config: {
+          ...source,
+          sourceAcademicYear: 2027,
+          calendarBasis: "configured_intake_window",
+          notes: "PRIVATE STAFF NOTE",
+        },
+      },
+      eligible: true,
+      total: 39,
+      learnerName: "PRIVATE LEARNER",
+      missingDocuments: ["PERSONAL DOCUMENT STATUS"],
+      unverifiedDocuments: ["PRIVATE VERIFICATION"],
+      requiredDocuments: [
+        "Grade 11 Final Report",
+        "Certified Copy of Identity Document",
+      ],
+    },
+  ]);
+  assert.match(exportText, /Planning date only — NOT a confirmed deadline/);
+  assert.match(exportText, /Diploma in Example/);
+  assert.match(exportText, /Grade 11 Final Report/);
+  assert.doesNotMatch(
+    exportText,
+    /PRIVATE STAFF NOTE|PRIVATE LEARNER|PERSONAL DOCUMENT STATUS|PRIVATE VERIFICATION|39 APS/,
+  );
+  assert.doesNotMatch(
+    planningChecklist([
+      {
+        offering: {
+          config: { source: "https://user:pass@example.test" },
+          university: "Example",
+          qualification: "Test",
+        },
+      },
+    ]),
+    /user:pass/,
+  );
+});

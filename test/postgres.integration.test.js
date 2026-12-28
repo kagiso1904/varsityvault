@@ -227,5 +227,251 @@ test(
         },
       );
     }
+
+    await t.test(
+      "representative cannot see pre-screening identities/evidence; educator screening releases only verified stage-specific evidence",
+      async () => {
+        const loginRole = async (role) => {
+          const account = fixture.accounts.find((x) => x.role === role);
+          const login = await post("/api/auth/login", {
+            username: account.email,
+            password,
+          });
+          assert.equal(login.status, 200);
+          const cookie = login.headers.get("set-cookie").split(";")[0];
+          const data = await (await get("/api/me", cookie)).json();
+          return { cookie, headers: { cookie, "x-csrf-token": data.csrf } };
+        };
+        const teacher = await loginRole("teacher"),
+          rep = await loginRole("representative");
+        const submitted = fixture.seededApplications.find(
+          (x) => x.initialState === "Submitted",
+        );
+        const learner = fixture.accounts.find(
+          (x) => x.key === submitted.learner,
+        );
+        const appId = submitted.applicationId;
+        const allBefore = await (
+          await get("/api/applications", rep.cookie)
+        ).json();
+        assert.equal(
+          allBefore.applications.some((a) => a.APPLICATION_ID === appId),
+          false,
+        );
+        for (const part of ["timeline", "evidence", "review"]) {
+          assert.equal(
+            (await get("/api/applications/" + appId + "/" + part, rep.cookie))
+              .status,
+            404,
+            part,
+          );
+        }
+        const docs = await store.list("DOCUMENTS", {
+          PERSON_ID: learner.personId,
+        });
+        assert.ok(docs.length >= 2);
+        assert.equal(
+          (
+            await get(
+              "/api/documents/" + docs[0].DOCUMENT_ID + "/download",
+              rep.cookie,
+            )
+          ).status,
+          404,
+        );
+        const reviewPath = "/api/applications/" + appId + "/review";
+        const before = await (await get(reviewPath, teacher.cookie)).json();
+        assert.equal(before.currentStatus, "Submitted");
+        assert.equal(before.canReviewEvidence, true);
+        assert.equal(before.actions.length, 1);
+        assert.equal(before.actions[0].status, "Screened by Career Teacher");
+        assert.equal(before.actions[0].enabled, false);
+        const grade11 = (
+          await store.list("EXAM_TYPES", { EXAM_TYPE_NAME: "Grade 11 Final" })
+        )[0];
+        const current = await (
+          await get(
+            "/api/results?" +
+              new URLSearchParams({
+                learnerId: String(learner.personId),
+                examTypeId: String(grade11.EXAM_TYPE_ID),
+              }),
+            teacher.cookie,
+          )
+        ).json();
+        assert.equal(
+          (
+            await post(
+              "/api/teacher/verify",
+              {
+                learnerId: learner.personId,
+                examTypeId: grade11.EXAM_TYPE_ID,
+                resultVersion: current.resultVersion,
+                decision: "Verified",
+              },
+              teacher.headers,
+            )
+          ).status,
+          200,
+        );
+        for (const d of docs)
+          assert.equal(
+            (
+              await post(
+                "/api/teacher/verify",
+                {
+                  learnerId: learner.personId,
+                  documentId: d.DOCUMENT_ID,
+                  decision: "Verified",
+                },
+                teacher.headers,
+              )
+            ).status,
+            200,
+          );
+        const ready = await (await get(reviewPath, teacher.cookie)).json();
+        assert.equal(ready.actions[0].enabled, true);
+        // Evidence changes invalidate the exact review version shown to staff.
+        const mark = current.rows[0];
+        await store.update(
+          "LEARNER_RESULTS",
+          {
+            LEARNER_ID: learner.personId,
+            EXAM_TYPE_ID: grade11.EXAM_TYPE_ID,
+            SUBJECT_ID: mark.SUBJECT_ID,
+          },
+          { PERCENTAGE: mark.PERCENTAGE - 1 },
+        );
+        const stale = await post(
+          "/api/applications/" + appId + "/transition",
+          {
+            status: "Screened by Career Teacher",
+            reviewToken: ready.reviewToken,
+          },
+          teacher.headers,
+        );
+        assert.equal(stale.status, 409);
+        await store.update(
+          "LEARNER_RESULTS",
+          {
+            LEARNER_ID: learner.personId,
+            EXAM_TYPE_ID: grade11.EXAM_TYPE_ID,
+            SUBJECT_ID: mark.SUBJECT_ID,
+          },
+          { PERCENTAGE: mark.PERCENTAGE },
+        );
+        const latest = await (await get(reviewPath, teacher.cookie)).json();
+        const screened = await post(
+          "/api/applications/" + appId + "/transition",
+          {
+            status: "Screened by Career Teacher",
+            reviewToken: latest.reviewToken,
+          },
+          teacher.headers,
+        );
+        assert.equal(screened.status, 200, await screened.clone().text());
+
+        const types = await store.list("DOCUMENT_TYPES");
+        const finalType = types.find(
+          (t) => t.DOCUMENT_TYPE_NAME === "Final NSC Certificate",
+        );
+        const trialType = types.find(
+          (t) => t.DOCUMENT_TYPE_NAME === "Grade 12 June/Trial Report",
+        );
+        const verified = (
+          await store.list("VERIFICATION_STATUSES", {
+            VERIFICATION_STATUS_NAME: "Verified",
+          })
+        )[0];
+        const optional = [];
+        for (const type of [finalType, trialType]) {
+          optional.push(
+            await store.insert("DOCUMENTS", {
+              PERSON_ID: learner.personId,
+              DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
+              DOCUMENT_NAME: type.DOCUMENT_TYPE_NAME,
+              FILE_NAME: "synthetic-test.pdf",
+              MIME_TYPE: "application/pdf",
+              DOCUMENT_BLOB: Buffer.from("%PDF-synthetic-test"),
+              VERIFICATION_STATUS_ID: verified.VERIFICATION_STATUS_ID,
+            }),
+          );
+        }
+        const allAfter = await (
+          await get("/api/applications", rep.cookie)
+        ).json();
+        assert.ok(
+          allAfter.applications.some(
+            (a) =>
+              a.APPLICATION_ID === appId &&
+              a.status === "Screened by Career Teacher",
+          ),
+        );
+        const timeline = await (
+          await get("/api/applications/" + appId + "/timeline", rep.cookie)
+        ).json();
+        assert.ok(
+          timeline.timeline.some(
+            (step) => step.status === "Screened by Career Teacher",
+          ),
+        );
+        assert.ok(
+          timeline.resultBindings.every((binding) => !("rows" in binding)),
+        );
+        const evidence = await (
+          await get("/api/applications/" + appId + "/evidence", rep.cookie)
+        ).json();
+        assert.deepEqual(
+          evidence.exams.map((x) => x.name),
+          ["Grade 11 Final"],
+        );
+        assert.ok(evidence.exams[0].rows.length >= 7);
+        assert.ok(evidence.documents.length >= 2);
+        for (const d of optional) {
+          assert.equal(
+            evidence.documents.some((x) => x.DOCUMENT_ID === d.DOCUMENT_ID),
+            false,
+          );
+          assert.equal(
+            (
+              await get(
+                "/api/documents/" + d.DOCUMENT_ID + "/download",
+                rep.cookie,
+              )
+            ).status,
+            404,
+          );
+        }
+        assert.equal(
+          (
+            await get(
+              "/api/documents/" +
+                evidence.documents[0].DOCUMENT_ID +
+                "/download",
+              rep.cookie,
+            )
+          ).status,
+          200,
+        );
+        const provisional = fixture.seededApplications.find(
+          (x) => x.initialState === "Provisionally Accepted",
+        );
+        const provisionalEvidence = await (
+          await get(
+            "/api/applications/" + provisional.applicationId + "/evidence",
+            rep.cookie,
+          )
+        ).json();
+        assert.deepEqual(
+          provisionalEvidence.exams.map((x) => x.name),
+          ["Grade 11 Final", "Grade 12 Final (NSC)"],
+        );
+        assert.ok(
+          provisionalEvidence.documents.some(
+            (d) => d.DOCUMENT_TYPE_ID === finalType.DOCUMENT_TYPE_ID,
+          ),
+        );
+      },
+    );
   },
 );

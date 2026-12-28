@@ -1,0 +1,84 @@
+# Varsity Vault / Path Finder integration audit
+
+**Scope:** Canonical Varsity Vault implementation, reviewed against the separate
+Varsity Path Finder project (`f524794cd9b07a7b584037299ce74d7a2f90dd31`).
+The integration branch starts from the ERD consolidation on Varsity Vault
+(`1496a809a4ca418fa6559837aa7773a956372f68`). The separate Path Finder source,
+its Supabase project and all user databases remain untouched.
+
+## What was adopted and improved
+
+| Area | Implementation |
+| --- | --- |
+| Guest discovery | A responsive, searchable directory of the 26 bundled South African university profiles and 260 programme planning references, with province and institution filters. Its static public API excludes staff drafts, learner records and synthetic database rows. |
+| Personal planning | Compare two or three programmes against one saved exam snapshot, respecting each programme's exact configured scoring scale and subject rules. Show score gaps, missing files, unverified files and linked sources. Shortlist choices stay in the current tab; a downloadable checklist contains only public programme references and generic document types. |
+| Admissions truthfulness | All 261 bundled profiles had configured 2028 dates and older or unspecified source years. They remain useful for planning, not official application deadlines or confirmed eligibility. A current source requires explicit authorized staff attestation and a matching recorded deadline. Reimport never overwrites a valid current attestation. |
+| Exam precedence | A learner's most recent exam milestone takes precedence, even when incomplete or lower than previous marks. No mixing of marks between examinations. Deterministic tie-breaking and required subject-group checks improve the existing policy engine. |
+| Student and teacher UX | Learner internal application cards and timelines show the next step; teacher guidance shows latest milestone, verified document counts and internal applications, with school-scoped links. Unsaved marks stay in the current tab, with sign-out warning and safe migration of a legacy draft. |
+| Role privacy | A university representative cannot see an application's learner identity or evidence before career educator screening. Later access is restricted to the assigned university, workflow stage, complete verified exam evidence and relevant verified files. Timeline bindings expose version metadata instead of raw marks. Career educator screening requires the current evidence-review token. |
+| Accessibility and performance | Mobile navigation has accurate expanded state, hides inactive links from keyboard focus and restores focus on Escape. Programme search is responsive; button hover contrast and long selected programme labels were corrected. Catalogue reads use bounded table queries; staff list no longer computes a private evidence hash for every application. |
+| No public demos | Four obsolete browser-only demo files were preserved unchanged outside the public/shared static directories. Their old URLs return 404. The optional sample seeder requires a dedicated `_test` or `_sample` database and refuses production mode. |
+
+The guest directory intentionally does not claim that every qualification offered
+in South Africa is covered, or that a listed programme is offered at every
+campus. It does not expose a numerical APS minimum from outdated or unconfirmed
+sources. Varsity Vault's existing detailed programme-specific assessment remains
+available in the authenticated workspace.
+
+## Verification
+
+- Node.js 24: syntax checks, regression tests and diff checks passed.
+- Fresh loopback-only PostgreSQL 17.12 `varsityvault_test` database: **19/19
+  tests passed**, including real schema initialization, account/role scope,
+  application screening and stale-evidence rejection, and disabled public
+  registration and upload endpoints.
+- Browser regression using fresh synthetic in-memory records passed guest
+  searches/filters, learner comparison, shortlist download, responsive layout,
+  keyboard navigation, privacy-preserving drafts, internal application
+  tracking, teacher screening and the representative evidence boundary. Run
+  the optional `npm run test:browser` in a local test environment.
+- All academic and identity fixtures were isolated from external systems.
+
+No database schema, migration ledger, infrastructure settings or ERD entities
+were changed by the integration. The consolidated implementation ERD remains
+at [docs/database/ERD.md](../database/ERD.md). No live deployment, live database
+inspection, registration enablement, document upload enablement, external
+university submissions, paid service or public test accounts were introduced.
+
+## Remaining release gates
+
+1. Review the official 2028 programme catalogue, entry rules, exact deadlines,
+   campuses and study modes as institutions publish them. Do not repurpose an
+   earlier prospectus as confirmed 2028 information.
+2. Confirm actual hosting, persistent PostgreSQL backup/recovery, email
+   delivery, first administrator and MFA with the institution's authorization.
+   Free test infrastructure is not a guarantee of durable commercial hosting.
+3. Agree institution onboarding, access responsibilities, lawful handling of
+   learner data, retention/deletion, support and incident response. Obtain
+   approval before enabling real registration or document uploads.
+4. Before enabling uploads, verify file content scanning, storage limits,
+   retention, download auditing and testing of malformed files.
+5. Validate accessibility and low-data/mobile usability with genuine consenting
+   learners and educators. Review the exact final academic/decision workflows
+   with the participating institution.
+6. Keep the separate Path Finder repository and the consolidated ERD history
+   until the owner explicitly authorizes any further repository cleanup.
+
+## Premium next steps
+
+- Verified programme search by exact qualification level and delivery campus,
+  verified application portal links, accessible deadlines and plain-language
+  explanations of alternative admission routes.
+- A student-approved account-backed shortlist, optional calendar reminders and
+  a portfolio of document checklists only after the data handling model is
+  approved; the current tab-only shortlist deliberately does not create
+  application records.
+- School guidance dashboards showing aggregate learner bottlenecks without
+  exposing individual marks to unauthorized people.
+- Accessible bilingual or multilingual user journeys reviewed by native
+  speakers, not automatically assumed correct.
+- Stress-test large schools/universities and tune database access/indexing.
+  The current transactional design deliberately prioritizes consistency; a
+  production-scale benchmark and availability plan are still needed.
+- Institution-approved identity and admission-system integration rather than
+  implying external submissions or offers are already connected.

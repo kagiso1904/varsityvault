@@ -1,3 +1,4 @@
+import { representativeVisibleStatuses } from "../shared/review/access.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -127,6 +128,12 @@ function dashboardConditions(user, status) {
   } else if (user.role === "representative") {
     conditions.push("O.UNIVERSITY_ID=?");
     params.push(user.universityId);
+    conditions.push(
+      "S.STATUS_NAME IN (" +
+        representativeVisibleStatuses.map(() => "?").join(",") +
+        ")",
+    );
+    params.push(...representativeVisibleStatuses);
   } else if (user.role !== "admin") throw new Error("Unknown dashboard role.");
   if (status) {
     conditions.push("S.STATUS_NAME=?");

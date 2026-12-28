@@ -15,6 +15,7 @@ process.env.PUBLIC_REGISTRATION_ENABLED = "false";
 process.env.DOCUMENT_UPLOADS_ENABLED = "false";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const db = new LocalStore(":memory:");
 await seedLookups(db, { development: true });
@@ -49,6 +50,16 @@ const [learnerToken, teacherToken] = await Promise.all([
   session(teacher),
 ]);
 const university = (await db.list("UNIVERSITIES"))[0];
+const representative = await db.createPerson(
+  {
+    FIRST_NAME: "Test",
+    LAST_NAME: "Representative",
+    EMAIL: "rep@example.test",
+  },
+  { type: "R", universityId: university.UNIVERSITY_ID },
+);
+const representativeToken = await session(representative);
+
 const prog = await db.insert("PROGRAMS", { PROGRAM_NAME: "Test study area" });
 for (let n of [1, 2, 3]) {
   const qualification = await db.insert("QUALIFICATIONS", {
@@ -84,6 +95,39 @@ for (const code of ["ENGHL", "ZULFAL", "MATH", "LFSC", "GEOG", "PHSC", "LO"]) {
     EXAM_TYPE_ID: ex.EXAM_TYPE_ID,
     SUBJECT_ID: subject.SUBJECT_ID,
     PERCENTAGE: 70,
+    VERIFICATION_STATUS_ID: 2,
+  });
+}
+const submitted = (
+  await db.list("APPLICATION_STATUSES", { STATUS_NAME: "Submitted" })
+)[0];
+const submittedAction = (
+  await db.list("ACTIONS", { ACTION_NAME: "Submitted" })
+)[0];
+const studyMode = (await db.list("STUDY_MODES"))[0];
+const app = await db.insert("APPLICATIONS", {
+  APPLICATION_DATE: "2026-12-28",
+  ACADEMIC_YEAR: 2028,
+  STUDY_MODE_ID: studyMode.STUDY_MODE_ID,
+  UNI_QUAL_ID: 1,
+  LEARNER_ID: learner.PERSON_ID,
+  STATUS_ID: submitted.STATUS_ID,
+});
+await db.insert("APPLICATION_PROCESSES", {
+  APPLICATION_ID: app.APPLICATION_ID,
+  ACTION_ID: submittedAction.ACTION_ID,
+  ACTION_DATE: "2026-12-28",
+});
+for (const type of (await db.list("DOCUMENT_TYPES")).filter(
+  (d) => d.IS_MANDATORY,
+)) {
+  await db.insert("DOCUMENTS", {
+    PERSON_ID: learner.PERSON_ID,
+    DOCUMENT_TYPE_ID: type.DOCUMENT_TYPE_ID,
+    DOCUMENT_NAME: type.DOCUMENT_TYPE_NAME,
+    DOCUMENT_BLOB: Buffer.from("synthetic file"),
+    FILE_NAME: "synthetic.pdf",
+    MIME_TYPE: "application/pdf",
     VERIFICATION_STATUS_ID: 2,
   });
 }
@@ -182,6 +226,29 @@ try {
     /Meets configured planning minimum/,
   );
 
+  const downloadEvent = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download planning checklist" })
+    .click();
+  const download = await downloadEvent;
+  assert.equal(
+    download.suggestedFilename(),
+    "varsity-vault-study-plan-2028.txt",
+  );
+  const exported = await readFile(await download.path(), "utf8");
+  assert.match(exported, /Test qualification 1/);
+  assert.match(exported, /Planning date only — NOT a confirmed deadline/);
+  assert.doesNotMatch(
+    exported,
+    /Test Learner|36 APS|Uploaded, awaiting verification/,
+  );
+  await page.reload();
+  await page.locator("#run-compare").waitFor();
+  assert.equal(await selects.nth(0).inputValue(), "1");
+  assert.equal(await selects.nth(1).inputValue(), "2");
+  assert.equal(await page.locator("#export-compare").isDisabled(), true);
+  await page.locator("#run-compare").click();
+  await page.locator(".comparison-card").nth(1).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(
     () =>
@@ -214,7 +281,32 @@ try {
   );
   await page.locator("#clear-compare").click();
   assert.equal(await selects.nth(0).inputValue(), "");
+  assert.equal(
+    await page.evaluate(
+      (key) => sessionStorage.getItem(key),
+      "vv-comparison-plan-" + learner.PERSON_ID,
+    ),
+    null,
+  );
   assert.equal(errors.length, 0, errors.join("\n"));
+  await page.goto(url + "/learner/applications.html");
+  await page.locator(".learner-application-card").waitFor();
+  assert.match(
+    await page.locator(".learner-application-card").innerText(),
+    /university representative cannot access/,
+  );
+  await page.locator("[data-history]").click();
+  await page.locator("#timeline-title").waitFor();
+  assert.match(
+    await page.locator("#detail").innerText(),
+    /not submission to an external university portal/,
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
   await page.goto(url + "/learner/results.html?examTypeId=" + ex.EXAM_TYPE_ID);
   await page.locator("[data-mark]").first().waitFor();
   const draftKey =
@@ -245,6 +337,20 @@ try {
     7,
   );
   await ctx.close();
+  const rctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  await rctx.addCookies([
+    { name: "vv_session", value: representativeToken, url },
+  ]);
+  const rp = await rctx.newPage();
+  rp.on("pageerror", (e) => errors.push(e.message));
+  await rp.goto(url + "/representative/applications.html");
+  await rp.locator("#application-count").waitFor();
+  assert.match(
+    await rp.locator("#application-count").innerText(),
+    /0 of 0 applications/,
+  );
   const tctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
@@ -273,9 +379,42 @@ try {
     await tp.locator("#learner").inputValue(),
     String(learner.PERSON_ID),
   );
+  await tp.goto(url + "/teacher/applications.html");
+  await tp.getByRole("button", { name: "Review before screening" }).click();
+  await tp.locator("#application-decision").waitFor();
+  assert.match(
+    await tp.locator("#detail").innerText(),
+    /cannot see the learner’s application/,
+  );
+  const decision = tp.locator("#decision-status");
+  const value = await decision.locator("option").nth(1).getAttribute("value");
+  await decision.selectOption(value);
+  assert.equal(
+    await tp.locator("#application-decision button").isEnabled(),
+    true,
+  );
+  await tp.getByRole("button", { name: "Save screening" }).click();
+  await tp
+    .locator('tr[data-application-status="Screened by Career Teacher"]')
+    .waitFor();
   await tctx.close();
+  await rp.reload();
+  await rp
+    .locator('tr[data-application-status="Screened by Career Teacher"]')
+    .waitFor();
+  await rp.getByRole("button", { name: "Review application" }).click();
+  await rp.locator("#review-title").waitFor();
+  assert.match(await rp.locator("#detail").innerText(), /Grade 11 Final/);
+  assert.equal(
+    await rp
+      .getByRole("heading", { name: "Grade 12 Final (NSC)", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(errors.length, 0, errors.join("\n"));
+  await rctx.close();
   console.log(
-    "PASS guest discovery, learner comparison, source labels, private academic drafts, mobile keyboard navigation and teacher guidance",
+    "PASS guest discovery, learner comparison, source labels, private academic drafts, internal learner tracking, mobile keyboard navigation, teacher screening and representative evidence scope",
   );
 } finally {
   await browser?.close();
